@@ -3,7 +3,8 @@
 const TURN_PER_WIDTH = 0.6; // of a full circle, for a drag across the whole stage
 const GLIDE = 0.0042; // how quickly a flick dies away, per millisecond
 const STOPPED = 0.004; // pictures per millisecond
-const MAX_ZOOM = 4;
+const MAX_ZOOM = 2;
+const ZOOM_OUT = 90; // ms for the zoom to shrink to about a third
 const HOUSE_WIDTH = 0.92; // share of the picture's width that the house can fill
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -58,6 +59,12 @@ export class Turn {
     }
   }
 
+  /** Where the house will come to rest if left alone. */
+  get landing() {
+    const left = Math.max(Math.abs(this.speed) - STOPPED, 0) / GLIDE;
+    return Math.round(this.position + Math.sign(this.speed) * left);
+  }
+
   step(pictures) {
     this.speed = 0;
     this.position = Math.round(this.position) + pictures;
@@ -86,6 +93,13 @@ export class Turn {
     const upright = this.zoom > 1 ? over(this.picture.height, this.stage.height) : 0;
     this.x = clamp(this.x + dx, -sideways, sideways);
     this.y = clamp(this.y + dy, -upright, upright);
+  }
+
+  /** Ease back towards the whole picture. */
+  zoomOut(elapsed) {
+    this.zoom = 1 + (this.zoom - 1) * Math.exp(-elapsed / ZOOM_OUT);
+    if (this.zoom < 1.01) this.reset();
+    else this.pan(0, 0);
   }
 
   /** Zoom by a factor, keeping the point under the fingers where it is. */

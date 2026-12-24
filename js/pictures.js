@@ -3,7 +3,7 @@
 export const STORE = "ghar-pictures-1";
 const AT_ONCE = 6;
 
-/** size is "small", "medium" or "large". */
+/** size is "small" or "large". */
 export const pictureUrl = (layer, view, size) =>
   `pictures/${size === "large" ? "" : `${size}/`}${layer}/${view}.webp`;
 

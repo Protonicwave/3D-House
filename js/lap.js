@@ -1,16 +1,15 @@
-// Keeps a finished picture of every angle on the graphics chip, in the light now chosen.
+// Keeps a finished picture of every view on the graphics chip, in the light now chosen.
 
 import { neededLayers } from "./light.js";
 
-export const AHEAD = 10; // angles kept at medium size, each way
-const AT_ONCE = { small: 8, medium: 2 }; // angles being loaded before no more of that size are asked for
+const AT_ONCE = { small: 8, large: 2 }; // views being loaded before no more of that size are asked for
 
 export const viewName = (index, angles) => String(((index % angles) + angles) % angles).padStart(2, "0");
 
 export class Lap {
   constructor({ painter, pictures, angles, closeUps, changed, failed }) {
     Object.assign(this, { painter, pictures, angles, closeUps, changed, failed });
-    this.frames = { small: new Map(), medium: new Map() };
+    this.frames = { small: new Map(), large: new Map() };
     this.jobs = [];
     this.light = 0;
   }
@@ -28,7 +27,12 @@ export class Lap {
   }
 
   best(view) {
-    return this.fresh(view, "medium") ?? this.fresh(view, "small");
+    return this.fresh(view, "large") ?? this.fresh(view, "small");
+  }
+
+  /** The view in full, even if the light has changed since. */
+  latest(view) {
+    return this.best(view) ?? this.frames.large.get(view)?.surface;
   }
 
   /** The finished angle closest to this one, if there is any. */
@@ -40,36 +44,34 @@ export class Lap {
     return undefined;
   }
 
-  /** How much is ready, 0 to 1, of the whole lap and of the first medium angles from index onwards. */
-  progress(index, count) {
-    const names = (length, from) => Array.from({ length }, (_, i) => viewName(from + i, this.angles));
-    const ready = [
-      ...names(this.angles, 0).map((view) => this.fresh(view, "small")),
-      ...names(count, index).map((view) => this.fresh(view, "medium")),
-    ];
-    return ready.filter(Boolean).length / ready.length;
+  /** How much of the lap and the close-ups is ready in full, 0 to 1. */
+  progress() {
+    const views = this.order(0, 1);
+    return views.filter((view) => this.fresh(view, "large")).length / views.length;
+  }
+
+  /** Every view: outwards from index, starting on the side the house is turning to, then the close-ups. */
+  order(index, direction) {
+    const angle = (_, i) => viewName(index + direction * (i % 2 ? (i + 1) / 2 : -i / 2), this.angles);
+    return [...Array.from({ length: this.angles }, angle), ...this.closeUps];
   }
 
   /**
-   * Finish loaded angles while there are pixels left to send this frame, and ask for the next ones.
+   * Finish loaded views while there are pixels left to send this frame, and ask for the next ones,
+   * all of them in the first of the sizes before any in the second.
    * direction is 1 or -1, the way the house is turning.
    */
-  work(index, direction, closeUp, pixels) {
-    const angle = (off) => viewName(index + off * direction, this.angles);
-    const steps = Array.from({ length: AHEAD }, (_, i) => i + 1);
-    const near = [0, ...steps, ...steps.map((off) => -off)].map(angle);
-    this.finish(near, pixels);
-
-    const wishes = [
-      ...(closeUp ? [[closeUp, "small"]] : []),
-      ...Array.from({ length: this.angles }, (_, i) => [angle(i % 2 ? (i + 1) / 2 : -i / 2), "small"]),
-      ...near.map((view) => [view, "medium"]),
-      ...this.closeUps.map((view) => [view, "small"]),
-    ];
-    for (const [view, size] of wishes) {
-      if (this.jobs.length >= AT_ONCE[size]) break;
-      if (!this.fresh(view, size) && !this.jobs.some((job) => job.view === view && job.size === size)) this.start(view, size);
+  work(index, direction, closeUp, sizes, pixels) {
+    this.finish(pixels);
+    const views = [...(closeUp ? [closeUp] : []), ...this.order(index, direction)];
+    for (const size of sizes) {
+      for (const view of views) {
+        if (this.jobs.length >= AT_ONCE[size]) return;
+        const ready = size === "small" ? this.best(view) : this.fresh(view, size);
+        if (!ready && !this.jobs.some((job) => job.view === view && job.size === size)) this.start(view, size);
+      }
     }
+    if (!this.jobs.length) this.painter.release();
   }
 
   /** True while loaded pictures are waiting to be sent. */
@@ -100,40 +102,23 @@ export class Lap {
     this.jobs = this.jobs.filter((other) => other !== job);
   }
 
-  finish(near, pixels) {
+  finish(pixels) {
     let left = pixels;
     while (left > 0) {
-      // One angle at a time, because they all pass through the same textures.
+      // One view at a time, because they all pass through the same textures.
       const job = this.jobs.find(({ sent }) => sent) ?? this.jobs.find(({ images }) => images);
       if (!job) return;
-      if (job.size === "medium" && !near.includes(job.view)) {
-        this.forget(job);
-        continue;
-      }
       const image = job.images[job.sent];
       this.painter.load(job.layers[job.sent], image);
       left -= image.width * image.height;
       job.sent += 1;
       if (job.sent === job.layers.length) {
-        const surface = this.surfaceFor(job, near);
+        const frames = this.frames[job.size];
+        const surface = frames.get(job.view)?.surface ?? this.painter.surface(image.width, image.height);
         this.painter.bake(this.gains, surface);
-        this.frames[job.size].set(job.view, { surface, light: this.light });
+        frames.set(job.view, { surface, light: this.light });
         this.forget(job);
       }
     }
-  }
-
-  /** Somewhere to put a finished angle, reusing a medium one that is no longer near. */
-  surfaceFor({ view, size, images }, near) {
-    const frames = this.frames[size];
-    const used = frames.get(view);
-    if (used) return used.surface;
-    if (size === "medium" && frames.size === near.length) {
-      const far = [...frames.keys()].find((name) => !near.includes(name));
-      const { surface } = frames.get(far);
-      frames.delete(far);
-      return surface;
-    }
-    return this.painter.surface(images[0].width, images[0].height);
   }
 }

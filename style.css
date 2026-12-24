@@ -37,9 +37,8 @@ body {
 /* As dark as the first moment of the loading screen, which lights the house from there. */
 .poster { object-fit: cover; filter: brightness(0.2); }
 .poster.lit { filter: none; }
-canvas { touch-action: none; cursor: grab; transition: opacity var(--quick); }
+canvas { touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
-canvas.changing { opacity: 0; }
 canvas:focus-visible { outline-offset: -3px; }
 
 .title { position: absolute; inset: 0 0 auto; padding: calc(env(safe-area-inset-top) + var(--s3)) var(--s4) var(--s6); background: linear-gradient(oklch(0.2 0.02 250 / 0.5), transparent); pointer-events: none; }
