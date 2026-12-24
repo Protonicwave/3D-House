@@ -1,6 +1,6 @@
 // Keeps the app itself on the phone. Pictures are kept by js/pictures.js.
 
-const SHELL = "ghar-shell-2";
+const SHELL = "ghar-shell-3";
 const PICTURES = "ghar-pictures-2"; // as in js/pictures.js
 const FILES = [
   "./",
@@ -15,7 +15,7 @@ const FILES = [
   "icons/icon-512.png",
   "pictures/facts.json",
   "pictures/blueprint.svg",
-  ...["00", "door", "terrace", "above"].map((view) => `pictures/cards/${view}.webp`),
+  ...["00", "door", "terrace", "above", "original", "terracotta", "forest", "charcoal", "rose", "taupe", "chocolate", "slate", "olive"].map((view) => `pictures/cards/${view}.webp`),
 ];
 
 self.addEventListener("install", (event) => {

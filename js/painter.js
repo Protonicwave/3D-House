@@ -1,6 +1,6 @@
 // Adds the light layers together on the graphics chip and applies Blender's finishing look.
 
-import { LAYERS, SATURATION } from "./light.js";
+import { COLOURS, LAYERS, SATURATION } from "./light.js";
 
 // A finished frame keeps its brightness in full and its tint at half size, as the picture files do.
 const GREY = "128.0 / 255.0"; // the tint of a colourless pixel
@@ -50,13 +50,45 @@ uniform sampler2D layers[${LAYERS.length}];
 uniform vec3 gains[${LAYERS.length}];
 uniform sampler3D look;
 uniform float gamma, side, darkest, brightest;
-vec3 layer(vec4 picture, float saturation) {
+// Painting the house. The parts picture says in binary, by its red, green and blue, which part a pixel belongs to.
+uniform bool painted;
+uniform sampler2D parts, patches, bounce;
+uniform vec3 paint[8]; // for no part, then for each part in turn
+uniform vec4 box; // corner and size of the patches within the picture
+uniform float blocks; // 1 if the stone is laid in blocks
+const int MAROON = 2, STONE = 5, TIMBER = 7;
+// tone is what the paint does to a pixel's light, thrown what it does to light from the maroon walls,
+// and patched how much of the pixel comes from the patches.
+vec3 tone, thrown;
+float patched;
+void prepare(vec2 at) {
+  tone = vec3(0.0);
+  vec3 part = texture(parts, at).rgb;
+  float share[8];
+  for (int i = 0; i < 8; i++) {
+    vec3 near = mix(1.0 - part, part, vec3(i & 1, (i >> 1) & 1, i >> 2));
+    share[i] = near.r * near.g * near.b;
+    tone += share[i] * paint[i];
+  }
+  thrown = (paint[MAROON] - 1.0) * (1.0 - share[MAROON]);
+  patched = share[TIMBER] + share[STONE] * blocks;
+}
+// The patches and the bounce hold one picture for each layer, one below another.
+vec3 sheet(sampler2D sheets, vec2 at, int i) {
+  return texture(sheets, vec2(at.x, (float(i) + clamp(at.y, 0.0, 1.0)) / ${LAYERS.length}.0)).rgb;
+}
+vec3 layer(vec4 picture, float saturation, vec2 at, int i) {
   vec3 light = pow(picture.rgb, vec3(gamma));
+  if (painted) {
+    if (patched > 0.0) light = mix(light, pow(sheet(patches, (at - box.xy) / box.zw, i), vec3(gamma)), patched);
+    light *= tone * (1.0 + sheet(bounce, at, i) * thrown);
+  }
   return mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, saturation);
 }
 vec3 mixed(vec2 at) {
+  if (painted) prepare(at);
   vec3 light = vec3(0.0);
-  ${LAYERS.map((name, i) => `light += layer(texture(layers[${i}], at), ${(SATURATION[name] ?? 1).toFixed(2)}) * gains[${i}];`).join("\n  ")}
+  ${LAYERS.map((name, i) => `light += layer(texture(layers[${i}], at), ${(SATURATION[name] ?? 1).toFixed(2)}, at, ${i}) * gains[${i}];`).join("\n  ")}
   vec3 stops = (log2(light + exp2(darkest)) - darkest) / (brightest - darkest);
   return texture(look, (clamp(stops, 0.0, 1.0) * (side - 1.0) + 0.5) / side).rgb;
 }`;
@@ -150,7 +182,8 @@ export function cubeFromTiles(pixels, side) {
   return cube;
 }
 
-const SPARE = LAYERS.length + 1; // first of three texture units for finished frames, after the layers and the look
+const PICTURES = [...LAYERS, ...COLOURS]; // each on the texture unit of its place in this list
+const SPARE = PICTURES.length + 1; // first of three texture units for finished frames, after the pictures and the look
 
 export class Painter {
   constructor(gl, facts, lookPixels) {
@@ -168,14 +201,15 @@ export class Painter {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.target = gl.createFramebuffer();
 
-    const layerSet = () => ({ textures: LAYERS.map(() => this.texture(gl.TEXTURE_2D, SPARE)), shown: new Map() });
+    const layerSet = () => ({ textures: PICTURES.map(() => this.texture(gl.TEXTURE_2D, SPARE)), shown: new Map() });
     this.live = layerSet();
     this.baking = layerSet();
     gl.useProgram(this.mixer.program);
     LAYERS.forEach((_, i) => gl.uniform1i(this.mixer.at(`layers[${i}]`), i));
+    COLOURS.forEach((name) => gl.uniform1i(this.mixer.at(name), PICTURES.indexOf(name)));
     const { side, darkest, brightest } = facts.look;
-    this.texture(gl.TEXTURE_3D, LAYERS.length);
-    gl.uniform1i(this.mixer.at("look"), LAYERS.length);
+    this.texture(gl.TEXTURE_3D, PICTURES.length);
+    gl.uniform1i(this.mixer.at("look"), PICTURES.length);
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, side, side, side, 0, gl.RGBA, gl.UNSIGNED_BYTE, cubeFromTiles(lookPixels, side));
     for (const [name, value] of Object.entries({ gamma: facts.gamma, side, darkest, brightest })) {
       gl.uniform1f(this.mixer.at(name), value);
@@ -214,7 +248,7 @@ export class Painter {
 
   send({ textures, shown }, layer, image) {
     if (shown.get(layer) === image) return;
-    this.upload(textures[LAYERS.indexOf(layer)], image);
+    this.upload(textures[PICTURES.indexOf(layer)], image);
     shown.set(layer, image);
   }
 
@@ -250,9 +284,9 @@ export class Painter {
     for (const { texture } of Object.values(surface)) this.gl.deleteTexture(texture);
   }
 
-  /** Mix the loaded layers into a finished frame. */
-  bake(gains, surface) {
-    this.fill(surface, (sheet, part) => this.mix(this.baking, gains, { x: 0, y: 0 }, 1, sheet, sheet, 1, part));
+  /** Mix the loaded layers into a finished frame, with a coat of paint if one is given. */
+  bake(gains, surface, coat) {
+    this.fill(surface, (sheet, part) => this.mix(this.baking, gains, { x: 0, y: 0 }, 1, sheet, sheet, 1, part, coat));
   }
 
   /** Make a finished frame from a picture that is already mixed. */
@@ -284,7 +318,7 @@ export class Painter {
   release() {
     const { gl, whole } = this;
     const { textures, shown } = this.baking;
-    const used = [...shown.keys()].map((layer) => textures[LAYERS.indexOf(layer)]);
+    const used = [...shown.keys()].map((layer) => textures[PICTURES.indexOf(layer)]);
     if (whole.used) used.push(whole.texture);
     whole.used = false;
     gl.activeTexture(gl.TEXTURE0 + SPARE);
@@ -308,18 +342,26 @@ export class Painter {
   }
 
   /** Draw the view at rest. corner and scale are in screen pixels. */
-  draw(gains, corner, scale, picture, stage, opacity) {
-    this.mix(this.live, gains, corner, scale, picture, stage, opacity, 0);
+  draw(gains, corner, scale, picture, stage, opacity, coat) {
+    this.mix(this.live, gains, corner, scale, picture, stage, opacity, 0, coat);
   }
 
   /** A layer with no picture yet stays dark. */
-  mix({ textures, shown }, gains, corner, scale, picture, stage, opacity, part) {
+  mix({ textures, shown }, gains, corner, scale, picture, stage, opacity, part, coat) {
     const { gl } = this;
     this.place(this.mixer, corner, scale, picture, stage, opacity);
     gl.uniform1i(this.mixer.at("part"), part);
-    LAYERS.forEach((name, i) => {
+    gl.uniform1i(this.mixer.at("painted"), coat ? 1 : 0);
+    if (coat) {
+      gl.uniform3fv(this.mixer.at("paint"), coat.paint.flat());
+      gl.uniform4f(this.mixer.at("box"), ...coat.box);
+      gl.uniform1f(this.mixer.at("blocks"), coat.blocks ? 1 : 0);
+    }
+    textures.forEach((texture, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+    });
+    LAYERS.forEach((name, i) => {
       const strength = shown.has(name) ? 2 ** this.headroom[name] : 0;
       gl.uniform3fv(this.mixer.at(`gains[${i}]`), gains[name].map((gain) => gain * strength));
     });
