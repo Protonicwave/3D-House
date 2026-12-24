@@ -1,0 +1,23 @@
+{
+  "angles": 60,
+  "size": [
+    1440,
+    1800
+  ],
+  "gamma": 2.8,
+  "headroom": {
+    "morning": 3,
+    "golden": 2.5,
+    "dusk": 0.5,
+    "ceiling": 1.5,
+    "walls": 1.5,
+    "garden": 1.5,
+    "rooms": 1.5
+  },
+  "look": {
+    "side": 33,
+    "darkest": -10.0,
+    "brightest": 6.5
+  },
+  "megabytes": 49
+}

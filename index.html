@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ghar</title>
+<meta name="description" content="Our house in Nepal. Turn it, light it, look closer.">
+<meta name="theme-color" content="#14181d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ghar">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/gotu.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/boot.js"></script>
+</head>
+<body>
+<main class="stage" id="stage">
+  <img class="poster" id="poster" src="pictures/poster.webp" width="1440" height="1800" alt="The house at dusk with its lights on" fetchpriority="high">
+  <canvas id="house" tabindex="0" role="application" aria-label="The house. Drag or use the left and right arrow keys to turn it, plus and minus to zoom, Enter to hide the controls."></canvas>
+  <header class="title"><h1>Ghar</h1></header>
+  <p class="notice" id="notice" role="status">Turning on the lights</p>
+</main>
+<section class="controls" id="controls" aria-label="Controls" inert>
+  <div class="views" role="group" aria-label="View">
+    <button type="button" data-view="spin" aria-pressed="true">All round</button>
+    <button type="button" data-view="door" aria-pressed="false">Front door</button>
+    <button type="button" data-view="terrace" aria-pressed="false">Terrace</button>
+    <button type="button" data-view="above" aria-pressed="false">Above</button>
+  </div>
+  <div class="time">
+    <input type="range" id="time" min="0" max="3" step="0.01" value="2" aria-label="Time of day">
+    <div class="marks">
+      <button type="button" data-time="0">Morning</button>
+      <button type="button" data-time="1">Golden hour</button>
+      <button type="button" data-time="2">Dusk</button>
+      <button type="button" data-time="3">Night</button>
+    </div>
+  </div>
+  <div class="lights" role="group" aria-label="Lights">
+    <button type="button" data-light="ceiling" aria-pressed="true"><i></i>Ceiling</button>
+    <button type="button" data-light="walls" aria-pressed="true"><i></i>Walls</button>
+    <button type="button" data-light="garden" aria-pressed="true"><i></i>Garden</button>
+    <button type="button" data-light="rooms" aria-pressed="true"><i></i>Rooms</button>
+  </div>
+  <label class="warmth"><span>Warm</span><input type="range" id="warmth" min="-1" max="1" step="0.02" value="0" aria-label="Colour of the lights, warm to cool"><span>Cool</span></label>
+  <button type="button" class="save" id="save">Save for offline</button>
+</section>
+</body>
+</html>
