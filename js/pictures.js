@@ -1,6 +1,6 @@
 // Loads the rendered pictures, which come several to a file, and keeps the files on the phone.
 
-import { LAYERS } from "./light.js";
+import { COLOURS, LAYERS } from "./light.js";
 
 export const STORE = "ghar-pictures-2";
 const OPEN = 4; // files kept open besides the small ones
@@ -28,6 +28,7 @@ export async function unpack(file) {
 const finishedUrl = (group) => `pictures/finished/${group}.pack`;
 const smallUrl = (layer) => `pictures/small/${layer}.pack`;
 const viewUrl = (view) => `pictures/views/${view}.pack`;
+const coloursUrl = (view) => `pictures/colours/${view}.pack`;
 
 /** Loads decoded pictures. Whoever asks for one closes it. */
 export class Pictures {
@@ -45,7 +46,7 @@ export class Pictures {
     const [url, index] = {
       finished: [finishedUrl(Math.floor(place / this.group)), place % this.group],
       small: [smallUrl(layer), place],
-      large: [viewUrl(view), LAYERS.indexOf(layer)],
+      large: COLOURS.includes(layer) ? [coloursUrl(view), COLOURS.indexOf(layer)] : [viewUrl(view), LAYERS.indexOf(layer)],
     }[size];
     const opening = this.parts(url);
     const next = Math.floor(place / this.group) + 1;
@@ -86,6 +87,11 @@ export class Pictures {
   /** The files for every other light: the first view in full, all of them small, then the rest in full. */
   lights([first, ...rest]) {
     return [viewUrl(first), ...LAYERS.map(smallUrl), ...rest.map(viewUrl)];
+  }
+
+  /** The files for painting the house, the small ones first. */
+  colours(views) {
+    return [...COLOURS.map(smallUrl), ...views.map(coloursUrl)];
   }
 
   /** Have the files on the phone, a few at a time, reporting how many are done. */

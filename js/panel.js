@@ -2,10 +2,6 @@
 
 import { colour, height, path, shadow } from "./sky.js";
 
-const PLAIN = [255, 214, 160]; // the lamps' own colour on the switches
-const WARM = [255, 180, 90];
-const COOL = [210, 230, 255];
-
 export class Panel {
   /** opened is told which part is open, or null. */
   constructor(document, opened) {
@@ -64,11 +60,5 @@ export class Panel {
     style.top = `${(1 - height(time)) * 100}%`;
     style.setProperty("--colour", colour(time));
     style.setProperty("--shadow", shadow(time));
-  }
-
-  showWarmth(warmth) {
-    const end = warmth < 0 ? WARM : COOL;
-    const lamp = PLAIN.map((value, i) => Math.round(value + (end[i] - value) * Math.abs(warmth)));
-    this.document.documentElement.style.setProperty("--lamp", `rgb(${lamp.join(" ")})`);
   }
 }

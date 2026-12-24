@@ -1,6 +1,6 @@
 // Keeps a finished picture of every view on the graphics chip, in the light now chosen.
 
-import { neededLayers } from "./light.js";
+import { COLOURS, neededLayers } from "./light.js";
 
 // Views being loaded before no more of that size are asked for.
 const AT_ONCE = { small: 8, large: 2, finished: 4 };
@@ -15,9 +15,13 @@ export class Lap {
     this.light = 0;
   }
 
-  /** Change the light. Frames made in the old light no longer count. ready is true if it comes already mixed. */
-  relight(gains, ready) {
+  /**
+   * Change the light, or the colours of the house. Frames made in the old ones no longer count.
+   * ready is true if it comes already mixed. coat gives the painter what it needs to paint a view.
+   */
+  relight(gains, ready, coat) {
     this.gains = gains;
+    this.coat = coat;
     this.sizes = ready ? ["finished"] : ["small", "large"];
     this.light += 1;
     [...this.jobs].forEach((job) => this.forget(job));
@@ -86,7 +90,7 @@ export class Lap {
   }
 
   start(view, size) {
-    const layers = size === "finished" ? [size] : neededLayers(this.gains);
+    const layers = size === "finished" ? [size] : [...(this.coat ? COLOURS : []), ...neededLayers(this.gains)];
     const job = { view, size, layers, sent: 0 };
     this.jobs.push(job);
     Promise.allSettled(layers.map((layer) => this.pictures.load(layer, view, size))).then((results) => {
@@ -122,7 +126,7 @@ export class Lap {
         const frames = this.framesOf(job.size);
         const surface = frames.get(job.view)?.surface ?? this.painter.surface(image.width, image.height);
         if (job.size === "finished") this.painter.split(image, surface);
-        else this.painter.bake(this.gains, surface);
+        else this.painter.bake(this.gains, surface, this.coat?.(job.view));
         frames.set(job.view, { surface, light: this.light });
         this.forget(job);
       }

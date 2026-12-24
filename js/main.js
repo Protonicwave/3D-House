@@ -2,7 +2,7 @@
 
 import { Construction } from "./construction.js";
 import { Lap, viewName } from "./lap.js";
-import { LAMPS, LAYERS, layerGains, neededLayers } from "./light.js";
+import { COLOURS, LAMPS, LAYERS, layerGains, neededLayers } from "./light.js";
 import { Live } from "./live.js";
 import { Panel } from "./panel.js";
 import { Pictures, fetchKept } from "./pictures.js";
@@ -17,12 +17,12 @@ const REST = 100; // ms on one view, or in one light, before working on it in fu
 const SHARPEN = 200; // ms for the sharp picture to fade in
 const SWEEP = { least: 500, hour: 250 }; // ms for the sun to reach another hour, and more for each hour between
 const FOOT = 74; // how far the house stands above the bottom of the screen, clear of the dock, in screen points
-const LIFTS = { views: 118, lights: 118 }; // and how much further while one of these is open
+const LIFTS = { views: 118, colours: 118, lights: 66 }; // and how much further while one of these is open
 const LIFTING = 90; // ms for about two thirds of the way
 // Pixels sent to the graphics chip in one frame. The last picture sent may run over.
 const SEND = 2e6;
 const SEND_AT_REST = 1e7;
-const SAVED = "ghar-saved-3"; // changed when there are more pictures to save
+const SAVED = "ghar-saved-4"; // changed when there are more pictures to save
 
 export class App {
   constructor({ window, painter, facts, deps }) {
@@ -31,6 +31,8 @@ export class App {
     this.painter = painter;
     this.deps = deps;
     this.megabytes = facts.megabytes;
+    this.schemes = facts.schemes;
+    this.boxes = facts.boxes;
     this.picture = { width: facts.size[0], height: facts.size[1] };
     this.turn = new Turn(facts.angles, this.picture);
     this.walk = new Walk(this.turn, facts.closeUps);
@@ -45,7 +47,7 @@ export class App {
     this.lap = new Lap({ ...shared, angles: facts.angles, closeUps });
     this.live = new Live(shared);
     this.time = 2;
-    this.warmth = 0;
+    this.scheme = "original";
     this.lamps = Object.fromEntries(LAMPS.map((lamp) => [lamp, 1]));
     this.levels = { ...this.lamps };
     this.pointers = new Map();
@@ -116,7 +118,8 @@ export class App {
     if (!this.deps.caches) return;
     const views = this.lap.order(this.turn.landing, 1);
     // One that is missing is asked for again when it is needed.
-    await this.pictures.keep(this.pictures.lights(views), 2, () => {}).catch(() => {});
+    const { pictures } = this;
+    await pictures.keep([...pictures.lights(views), ...pictures.colours(views)], 2, () => {}).catch(() => {});
   }
 
   // Drawing
@@ -131,11 +134,22 @@ export class App {
   relight() {
     // Hold the house still, because the new light shows first on the view at rest.
     this.turn.step(0);
-    this.gains = layerGains(this.time, this.lamps, this.warmth);
-    const { time, warmth, lamps } = this;
-    this.lap.relight(this.gains, time === 2 && warmth === 0 && LAMPS.every((lamp) => lamps[lamp] === 1));
+    this.gains = layerGains(this.time, this.lamps);
+    const { time, lamps, coat } = this;
+    this.lap.relight(this.gains, time === 2 && !coat && LAMPS.every((lamp) => lamps[lamp] === 1), coat);
     this.relit = true;
     this.refresh();
+  }
+
+  /** What the painter needs to paint a view in the colours chosen, or nothing for the house as it was designed. */
+  get coat() {
+    const chosen = this.schemes[this.scheme];
+    return chosen && ((view) => ({ ...chosen, box: this.boxes[view] }));
+  }
+
+  /** The pictures that the view at rest needs in the light and colours given. */
+  needed(gains) {
+    return [...(this.coat ? COLOURS : []), ...neededLayers(gains)];
   }
 
   get view() {
@@ -210,7 +224,7 @@ export class App {
     if (resting) {
       live.follow(view);
       // This light first, then any other the controls may ask for.
-      const needed = neededLayers(this.gains);
+      const needed = this.needed(this.gains);
       live.ask(live.has(needed) ? LAYERS : needed);
       left = live.send(left);
     }
@@ -221,7 +235,7 @@ export class App {
   /** Fade the sharp picture in over the finished frame. True while it is fading. */
   sharpen(elapsed) {
     const { live } = this;
-    if (live.view !== this.view || !live.has(neededLayers(this.gains))) return false;
+    if (live.view !== this.view || !live.has(this.needed(this.gains))) return false;
     live.opacity = Math.min(live.opacity + (this.still ? 1 : elapsed / SHARPEN), 1);
     return live.opacity < 1;
   }
@@ -259,17 +273,17 @@ export class App {
 
   paintView() {
     const { live, lap, turn, painter, view } = this;
-    const gains = layerGains(this.time, this.levels, this.warmth);
+    const gains = layerGains(this.time, this.levels);
     const place = [turn.corner, turn.scale, this.picture, turn.stage];
     const exact = lap.best(view);
-    const complete = live.view === view && live.has(neededLayers(gains));
+    const complete = live.view === view && live.has(this.needed(gains));
     if (complete && !exact) live.opacity = 1;
     // A view already on show stays there until it is ready in the new light.
     const standIn = view === this.angle && this.shownView !== view ? lap.closest(turn.view) : undefined;
     const frame = exact ?? standIn ?? lap.latest(view);
     const mixing = complete && live.opacity > 0;
     if (!mixing || live.opacity < 1) painter.drawFrame(frame, ...place, 1, "plain");
-    if (mixing) painter.draw(gains, ...place, live.opacity);
+    if (mixing) painter.draw(gains, ...place, live.opacity, this.coat?.(view));
     if (mixing || exact) this.shownView = view;
   }
 
@@ -292,6 +306,9 @@ export class App {
     for (const button of this.document.querySelectorAll("[data-view]")) {
       button.addEventListener("click", () => this.look(button.dataset.view));
     }
+    for (const button of this.document.querySelectorAll("[data-scheme]")) {
+      button.addEventListener("click", () => this.dress(button.dataset.scheme));
+    }
     for (const button of this.document.querySelectorAll("[data-light]")) {
       button.addEventListener("click", () => this.toggle(button));
     }
@@ -302,15 +319,9 @@ export class App {
       this.sweep = null;
       this.setTime(time);
     });
-    slide(this.find(".blend"), this.find("#warmth"), (warmth) => {
-      this.warmth = warmth;
-      this.panel.showWarmth(this.warmth);
-      this.relight();
-    });
     this.find("#save").addEventListener("click", () => this.save());
     this.find("#replay").addEventListener("click", () => this.watchAgain());
     this.panel.showTime(this.time);
-    this.panel.showWarmth(this.warmth);
   }
 
   resize() {
@@ -361,6 +372,13 @@ export class App {
     const { light } = button.dataset;
     this.lamps[light] = 1 - this.lamps[light];
     button.setAttribute("aria-pressed", String(this.lamps[light] === 1));
+    this.relight();
+  }
+
+  /** Show the house in other colours. */
+  dress(scheme) {
+    this.scheme = scheme;
+    this.panel.press("scheme", scheme);
     this.relight();
   }
 
@@ -465,8 +483,9 @@ export class App {
     button.disabled = true;
     try {
       await this.window.navigator.storage?.persist?.();
-      const { pictures, lap } = this;
-      await pictures.keep([...pictures.opening, ...pictures.lights(lap.order(0, 1))], 6, (done) => {
+      const { pictures } = this;
+      const views = this.lap.order(0, 1);
+      await pictures.keep([...pictures.opening, ...pictures.lights(views), ...pictures.colours(views)], 6, (done) => {
         button.textContent = `Saving ${Math.floor(done * 100)}%`;
       });
       this.deps.storage.setItem(SAVED, "yes");

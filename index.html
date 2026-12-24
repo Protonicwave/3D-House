@@ -57,6 +57,18 @@
       <button type="button" data-view="above" aria-pressed="false"><img src="pictures/cards/above.webp" alt="" width="288" height="360">Above</button>
     </section>
 
+    <section class="tray slab colours" id="colours" aria-label="Colours of the house" hidden>
+      <button type="button" data-scheme="original" aria-pressed="true"><img loading="lazy" src="pictures/cards/original.webp" alt="" width="300" height="240">Original</button>
+      <button type="button" data-scheme="terracotta" aria-pressed="false"><img loading="lazy" src="pictures/cards/terracotta.webp" alt="" width="300" height="240">Terracotta</button>
+      <button type="button" data-scheme="forest" aria-pressed="false"><img loading="lazy" src="pictures/cards/forest.webp" alt="" width="300" height="240">Forest</button>
+      <button type="button" data-scheme="charcoal" aria-pressed="false"><img loading="lazy" src="pictures/cards/charcoal.webp" alt="" width="300" height="240">Charcoal</button>
+      <button type="button" data-scheme="rose" aria-pressed="false"><img loading="lazy" src="pictures/cards/rose.webp" alt="" width="300" height="240">Rose</button>
+      <button type="button" data-scheme="taupe" aria-pressed="false"><img loading="lazy" src="pictures/cards/taupe.webp" alt="" width="300" height="240">Taupe</button>
+      <button type="button" data-scheme="chocolate" aria-pressed="false"><img loading="lazy" src="pictures/cards/chocolate.webp" alt="" width="300" height="240">Chocolate</button>
+      <button type="button" data-scheme="slate" aria-pressed="false"><img loading="lazy" src="pictures/cards/slate.webp" alt="" width="300" height="240">Slate</button>
+      <button type="button" data-scheme="olive" aria-pressed="false"><img loading="lazy" src="pictures/cards/olive.webp" alt="" width="300" height="240">Olive</button>
+    </section>
+
     <section class="tray slab lights" id="lights" aria-label="Lights" hidden>
       <div class="plate">
         <button type="button" data-light="ceiling" aria-pressed="true"><i></i>Ceiling</button>
@@ -64,7 +76,6 @@
         <button type="button" data-light="garden" aria-pressed="true"><i></i>Garden</button>
         <button type="button" data-light="rooms" aria-pressed="true"><i></i>Rooms</button>
       </div>
-      <label class="warmth">Warm<span class="blend slide"><input type="range" id="warmth" min="-1" max="1" step="0.02" value="0" aria-label="Colour of the lights, warm to cool"></span>Cool</label>
     </section>
 
     <nav class="dock slab" aria-label="Controls">
@@ -72,6 +83,8 @@
         <svg viewBox="0 0 24 24"><path d="M3.5 11.5 12 5l8.500 6.500M6 10v9h12v-9M10 19v-5h4v5"/></svg>Views</button>
       <button type="button" data-part="sky" aria-expanded="false" aria-controls="sky">
         <svg viewBox="0 0 24 24"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 6v3M4.900 10.900l2.100 2.100M19.100 10.900 17 13"/></svg>Time</button>
+      <button type="button" data-part="colours" aria-expanded="false" aria-controls="colours">
+        <svg viewBox="0 0 24 24"><path d="M4 5h13v5H4zM17 7.500h3V13h-8v3M10.500 16h3v4h-3z"/></svg>Colours</button>
       <button type="button" data-part="lights" aria-expanded="false" aria-controls="lights">
         <svg viewBox="0 0 24 24"><path d="M12 3v4M6 14a6 6 0 0 1 12 0zM10 17.500a2 2 0 0 0 4 0"/></svg>Lights</button>
     </nav>
