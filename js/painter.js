@@ -84,6 +84,7 @@ void main() {
 
 // How one frame comes in over another.
 const BLENDS = ["plain", "soft", "rising"];
+const SOFT = "0.1"; // depth of the edge that rises, as a share of the whole rise
 
 // A finished frame. Its first row is the bottom one, as the graphics chip draws it.
 const FRAME = `
@@ -98,6 +99,7 @@ const FRAME_VERTEX = vertex(`${FRAME}
 vec3 seen(float across) { return joined(vec2(across, 0.998)); }`);
 const FRAME_FRAGMENT = `${HEADER}${FRAME}${OVERHEAD}
 uniform int blend;
+uniform sampler2D rise; // when each pixel changes, and which ones fade across instead
 out vec4 colour;
 void main() {
   vec2 at = (gl_FragCoord.xy - vec2(frame.x, stageHeight - frame.y - frame.w)) / frame.zw;
@@ -106,8 +108,10 @@ void main() {
     // Soft sides and foot, as the picture may not reach the edges of the screen yet.
     solid *= smoothstep(0.0, 0.25 * (1.0 - opacity), min(min(at.x, 1.0 - at.x), at.y));
   } else if (blend == 2) {
-    // From the ground up, as walls are built.
-    solid = 1.0 - smoothstep(opacity * 1.2 - 0.2, opacity * 1.2, gl_FragCoord.y / stageHeight);
+    // New parts from their foot to their top, as walls are built, while the light on the rest changes.
+    vec2 plan = texture(rise, vec2(at.x, 1.0 - at.y)).rg;
+    float built = smoothstep(plan.r, plan.r + ${SOFT}, opacity * (1.0 + ${SOFT}));
+    solid = mix(built, smoothstep(0.0, 1.0, opacity), plan.g);
   }
   colour = vec4(overhead(joined(at)), solid);
 }`;
@@ -146,7 +150,7 @@ export function cubeFromTiles(pixels, side) {
   return cube;
 }
 
-const SPARE = LAYERS.length + 1; // first of two texture units for finished frames, after the layers and the look
+const SPARE = LAYERS.length + 1; // first of three texture units for finished frames, after the layers and the look
 
 export class Painter {
   constructor(gl, facts, lookPixels) {
@@ -179,6 +183,7 @@ export class Painter {
     gl.useProgram(this.copier.program);
     gl.uniform1i(this.copier.at("brightness"), SPARE);
     gl.uniform1i(this.copier.at("tint"), SPARE + 1);
+    gl.uniform1i(this.copier.at("rise"), SPARE + 2);
     this.whole = { texture: this.texture(gl.TEXTURE_2D, SPARE), used: false };
     gl.useProgram(this.splitter.program);
     gl.uniform1i(this.splitter.at("whole"), SPARE);
@@ -234,9 +239,15 @@ export class Painter {
     };
   }
 
+  /** Give a finished frame the plan it rises by. */
+  plan(image, surface) {
+    surface.rise = { texture: this.texture(this.gl.TEXTURE_2D, SPARE) };
+    this.upload(surface.rise.texture, image);
+  }
+
   /** Give a finished frame's room back. */
   drop(surface) {
-    for (const { texture } of [surface.brightness, surface.tint]) this.gl.deleteTexture(texture);
+    for (const { texture } of Object.values(surface)) this.gl.deleteTexture(texture);
   }
 
   /** Mix the loaded layers into a finished frame. */
@@ -289,7 +300,7 @@ export class Painter {
     const { gl } = this;
     this.place(this.copier, corner, scale, picture, stage, opacity);
     gl.uniform1i(this.copier.at("blend"), BLENDS.indexOf(blend));
-    [surface.brightness, surface.tint].forEach((sheet, i) => {
+    Object.values(surface).forEach((sheet, i) => {
       gl.activeTexture(gl.TEXTURE0 + SPARE + i);
       gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
     });

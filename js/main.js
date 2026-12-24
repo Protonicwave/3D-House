@@ -6,6 +6,7 @@ import { LAMPS, LAYERS, layerGains, neededLayers } from "./light.js";
 import { Live } from "./live.js";
 import { Panel } from "./panel.js";
 import { Pictures, fetchKept } from "./pictures.js";
+import { slide } from "./slide.js";
 import { Turn } from "./turn.js";
 import { Walk } from "./walk.js";
 
@@ -159,7 +160,8 @@ export class App {
   /** One frame of the building work, which keeps step with the loading. */
   workOnSite(elapsed) {
     const { construction, lap } = this;
-    if (this.ready) lap.work(0, 1, null, SEND_AT_REST);
+    // One picture a frame, so that sending them does not make the building work stutter.
+    if (this.ready) lap.work(0, 1, null, SEND);
     const progress = lap.latest("00") ? (this.replay ? 1 : lap.progress()) : 0;
     if (!this.failed) construction.advance(elapsed, progress, progress === 1 && !this.replay);
     if (!this.failed) this.notice.textContent = construction.name;
@@ -296,12 +298,12 @@ export class App {
     for (const button of this.document.querySelectorAll("[data-time]")) {
       button.addEventListener("click", () => this.moveTo(Number(button.dataset.time)));
     }
-    this.find("#time").addEventListener("input", (event) => {
+    slide(this.find(".arc"), this.find("#time"), (time) => {
       this.sweep = null;
-      this.setTime(Number(event.target.value));
+      this.setTime(time);
     });
-    this.find("#warmth").addEventListener("input", (event) => {
-      this.warmth = Number(event.target.value);
+    slide(this.find(".blend"), this.find("#warmth"), (warmth) => {
+      this.warmth = warmth;
       this.panel.showWarmth(this.warmth);
       this.relight();
     });
