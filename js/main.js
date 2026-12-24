@@ -160,7 +160,8 @@ export class App {
   /** One frame of the building work, which keeps step with the loading. */
   workOnSite(elapsed) {
     const { construction, lap } = this;
-    if (this.ready) lap.work(0, 1, null, SEND_AT_REST);
+    // One picture a frame, so that sending them does not make the building work stutter.
+    if (this.ready) lap.work(0, 1, null, SEND);
     const progress = lap.latest("00") ? (this.replay ? 1 : lap.progress()) : 0;
     if (!this.failed) construction.advance(elapsed, progress, progress === 1 && !this.replay);
     if (!this.failed) this.notice.textContent = construction.name;

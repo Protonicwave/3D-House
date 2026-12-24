@@ -13,33 +13,53 @@ export const STAGES = [
   "Garden",
   "Lights on",
 ];
-// ms the drawing stays, and ms for each stage to go up
+const LAST = STAGES.length - 1; // the app's own first picture, which is not loaded here
+const OVERLAP = 0.3; // of a stage, for which it goes on after the next has begun
+const END = LAST + 1 + OVERLAP;
+// ms the drawing stays, and ms from the start of one stage to the next
 const STEADY = { drawing: 2200, stage: 900 };
-const HURRIED = { drawing: 350, stage: 140 }; // once everything has loaded
+const HURRIED = { drawing: 350, stage: 140 }; // the fastest, when little is left to wait for
+const LIGHTING = 600; // the same for the last stage, however little is left
+const EASE = 400; // ms for the pace to settle
+const OWN_SHARE = 0.07; // of the whole download, for the pictures of the building work
 
 export class Construction {
   constructor({ painter, deps, still }) {
     Object.assign(this, { painter, deps, still });
     this.frames = [];
-    this.stage = -1; // the drawing
-    this.risen = 0; // how far up the stage is, 0 to 1
+    this.loaded = false;
+    this.drawing = 0; // how long the drawing has been up, as a share of its time
+    this.position = -1; // the stage now begun, and how far the building has got towards the next
+    this.speed = 0; // stages per ms
+    this.elapsed = 0;
   }
 
   /** Settles when the pictures of the building work are ready, or cannot be had. */
   async load() {
-    const last = STAGES.length - 1; // the app's own first picture, which is not loaded here
-    await Promise.allSettled(Array.from({ length: last }, (_, i) => this.loadStage(i)));
+    await Promise.allSettled(Array.from({ length: LAST }, (_, i) => this.loadStage(i)));
+    this.loaded = true;
   }
 
   async loadStage(i) {
-    const response = await fetchKept(`pictures/building/${i}.webp`, this.deps);
-    const image = await this.deps.createImageBitmap(await response.blob(), {
-      colorSpaceConversion: "none",
-      premultiplyAlpha: "none",
-    });
-    this.frames[i] = this.painter.surface(image.width, image.height);
-    this.painter.split(image, this.frames[i]);
-    image.close();
+    // Nothing stands before the first stage, so it has no plan to rise by.
+    const [view, plan] = await Promise.all([this.picture(`${i}-view`), i > 0 && this.picture(`${i}-rise`)]);
+    const frame = this.painter.surface(view.width, view.height);
+    this.painter.split(view, frame);
+    view.close();
+    if (plan) {
+      this.painter.plan(plan, frame);
+      plan.close();
+    }
+    this.frames[i] = frame;
+  }
+
+  async picture(name) {
+    const response = await fetchKept(`pictures/building/${name}.webp`, this.deps);
+    return this.deps.createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  }
+
+  get stage() {
+    return Math.min(Math.floor(this.position), LAST);
   }
 
   get name() {
@@ -47,35 +67,63 @@ export class Construction {
   }
 
   get done() {
-    return this.stage === STAGES.length - 1 && this.risen === 1;
+    return this.position === END;
   }
 
-  /** Go on building for some ms, as far as the loading allows. hurry is for when nothing is left to wait for. */
+  /** How far up a stage is, 0 to 1. */
+  risen(stage) {
+    return Math.min(Math.max((this.position - stage) / (1 + OVERLAP), 0), 1);
+  }
+
+  /** Go on building for some ms, at a pace that ends with the loading. hurry is for when nothing is left to wait for. */
   advance(elapsed, progress, hurry) {
-    const pace = hurry ? HURRIED : STEADY;
-    this.risen = this.still ? 1 : Math.min(this.risen + elapsed / (this.stage < 0 ? pace.drawing : pace.stage), 1);
-    while (this.risen === 1 && this.next(progress) > this.stage) {
-      this.stage = this.next(progress);
-      this.risen = this.still ? 1 : 0;
+    this.elapsed += elapsed;
+    this.drawing += elapsed / (hurry ? HURRIED : STEADY).drawing;
+    // Without any pictures of the building work the drawing stays until the house is ready.
+    const first = this.frames.some(Boolean) ? 0 : LAST;
+    if (this.still) {
+      if (this.loaded && progress === 1) this.position = END;
+      else if (this.loaded && !first) this.position = Math.max(progress * LAST, 0);
+    } else if (this.position >= 0) this.build(elapsed, progress, hurry);
+    else if (this.drawing >= 1 && this.loaded && (!first || progress === 1)) this.position = first;
+  }
+
+  build(elapsed, progress, hurry) {
+    const left = LAST - this.position;
+    const pace = progress === 1 ? this.finalPace(left, hurry) : left / this.wait(progress);
+    this.speed += (Math.min(pace, 1 / HURRIED.stage) - this.speed) * (1 - Math.exp(-elapsed / EASE));
+    // Until all is loaded, slow down towards the last stage and never quite reach it.
+    const speed = progress === 1 ? this.speed : Math.min(this.speed, left / EASE);
+    this.position = Math.min(this.position + speed * elapsed, END);
+  }
+
+  finalPace(left, hurry) {
+    if (!hurry) return 1 / STEADY.stage;
+    return 1 / (left > 0 ? HURRIED.stage : LIGHTING);
+  }
+
+  /** ms the rest of the loading should take, going by what has come so far. */
+  wait(progress) {
+    const loaded = OWN_SHARE + (1 - OWN_SHARE) * progress;
+    if (loaded !== this.seen) {
+      this.seen = loaded;
+      this.expected = this.elapsed / loaded;
     }
+    // The later a download is, the longer it may still take.
+    return Math.max(this.expected - this.elapsed, (1 - loaded) * this.elapsed);
   }
 
-  /** The stage to build next, or the present one if it has to wait. */
-  next(progress) {
-    const last = STAGES.length - 1;
-    const loaded = (stage) => (stage === last ? progress === 1 : this.frames[stage] && progress >= stage / last);
-    const ahead = STAGES.map((_, stage) => stage).filter((stage) => stage > this.stage && loaded(stage));
-    return (this.still ? ahead.at(-1) : ahead[0]) ?? this.stage;
-  }
-
-  /** Draw the stage going up over the one before. finished is the app's own first picture. */
+  /** Draw the stages going up over the last one that stands. finished is the app's own first picture. */
   paint(finished, ...place) {
     if (this.stage < 0) return;
-    const { painter, frames, stage, risen } = this;
-    const last = stage === STAGES.length - 1;
-    const under = frames.slice(0, stage).findLast(Boolean);
-    if (under) painter.drawFrame(under, ...place, 1, "plain");
-    painter.drawFrame(last ? finished : frames[stage], ...place, under ? risen : 1, last || !under ? "plain" : "rising");
+    const frames = this.frames.slice(0, LAST);
+    frames[LAST] = finished;
+    const begun = frames.map((frame, stage) => ({ frame, stage, risen: this.risen(stage) }));
+    const shown = begun.filter(({ frame, stage }) => frame && stage <= this.stage);
+    const standing = Math.max(shown.findLastIndex(({ risen }) => risen === 1), 0);
+    shown.slice(standing).forEach(({ frame, stage, risen }, i) => {
+      this.painter.drawFrame(frame, ...place, i ? risen : 1, i && stage < LAST ? "rising" : "plain");
+    });
   }
 
   /** Give back the room the stages took. */
