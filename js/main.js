@@ -4,6 +4,7 @@ import { Construction } from "./construction.js";
 import { Lap, viewName } from "./lap.js";
 import { COLOURS, LAMPS, LAYERS, layerGains, neededLayers } from "./light.js";
 import { Live } from "./live.js";
+import { Mixer } from "./mixer.js";
 import { Panel } from "./panel.js";
 import { Pictures, fetchKept } from "./pictures.js";
 import { slide } from "./slide.js";
@@ -17,7 +18,7 @@ const REST = 100; // ms on one view, or in one light, before working on it in fu
 const SHARPEN = 200; // ms for the sharp picture to fade in
 const SWEEP = { least: 500, hour: 250 }; // ms for the sun to reach another hour, and more for each hour between
 const FOOT = 74; // how far the house stands above the bottom of the screen, clear of the dock, in screen points
-const LIFTS = { views: 118, colours: 118, lights: 66 }; // and how much further while one of these is open
+const LIFTS = { views: 118, colours: 118, mixer: 108, lights: 66 }; // and how much further while one of these is open
 const LIFTING = 90; // ms for about two thirds of the way
 // Pixels sent to the graphics chip in one frame. The last picture sent may run over.
 const SEND = 2e6;
@@ -54,6 +55,8 @@ export class App {
     this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.canvas = this.find("#house");
     this.notice = this.find("#notice");
+    const looks = { original: facts.original, ...facts.schemes };
+    this.mixer = new Mixer(this.document, looks, deps.storage, () => this.dress("own"));
     this.panel = new Panel(this.document, () => this.refresh());
     this.pending = false;
     this.last = 0;
@@ -143,7 +146,7 @@ export class App {
 
   /** What the painter needs to paint a view in the colours chosen, or nothing for the house as it was designed. */
   get coat() {
-    const chosen = this.schemes[this.scheme];
+    const chosen = this.scheme === "own" ? this.mixer.look : this.schemes[this.scheme];
     return chosen && ((view) => ({ ...chosen, box: this.boxes[view] }));
   }
 
@@ -309,6 +312,10 @@ export class App {
     for (const button of this.document.querySelectorAll("[data-scheme]")) {
       button.addEventListener("click", () => this.dress(button.dataset.scheme));
     }
+    this.find("#own").addEventListener("click", () => {
+      this.mixer.start(this.scheme);
+      this.dress("own");
+    });
     for (const button of this.document.querySelectorAll("[data-light]")) {
       button.addEventListener("click", () => this.toggle(button));
     }
@@ -375,10 +382,11 @@ export class App {
     this.relight();
   }
 
-  /** Show the house in other colours. */
+  /** Show the house in other colours: a scheme, the original, or his own mix. */
   dress(scheme) {
     this.scheme = scheme;
     this.panel.press("scheme", scheme);
+    this.find("#own").setAttribute("aria-pressed", String(scheme === "own"));
     this.relight();
   }
 

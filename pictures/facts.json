@@ -575,7 +575,14 @@
           0.3807
         ]
       ],
-      "blocks": true
+      "blocks": true,
+      "swatches": {
+        "walls": "#e6d0b0",
+        "feature": "#9e4e32",
+        "edges": "#4a392f",
+        "stone": "#dcc09c",
+        "timber": "#d08a4c"
+      }
     },
     "forest": {
       "paint": [
@@ -620,7 +627,14 @@
           0.2922
         ]
       ],
-      "blocks": false
+      "blocks": false,
+      "swatches": {
+        "walls": "#e6dfd9",
+        "feature": "#2e402e",
+        "edges": "#2e402e",
+        "stone": "#dcc6a8",
+        "timber": "#7a4c36"
+      }
     },
     "charcoal": {
       "paint": [
@@ -665,7 +679,14 @@
           0.6051
         ]
       ],
-      "blocks": false
+      "blocks": false,
+      "swatches": {
+        "walls": "#dedee1",
+        "feature": "#4a4c50",
+        "edges": "#44474e",
+        "stone": "#87878b",
+        "timber": "#8a7a70"
+      }
     },
     "rose": {
       "paint": [
@@ -710,7 +731,14 @@
           0.3445
         ]
       ],
-      "blocks": true
+      "blocks": true,
+      "swatches": {
+        "walls": "#ebd9c4",
+        "feature": "#a06c68",
+        "edges": "#8b6e69",
+        "stone": "#e2c8ae",
+        "timber": "#b37544"
+      }
     },
     "taupe": {
       "paint": [
@@ -755,7 +783,14 @@
           0.5749
         ]
       ],
-      "blocks": false
+      "blocks": false,
+      "swatches": {
+        "walls": "#e4d8cc",
+        "feature": "#a8917e",
+        "edges": "#a49384",
+        "stone": "#d8bf9f",
+        "timber": "#e4ae6c"
+      }
     },
     "chocolate": {
       "paint": [
@@ -800,7 +835,14 @@
           0.3243
         ]
       ],
-      "blocks": false
+      "blocks": false,
+      "swatches": {
+        "walls": "#dcccc2",
+        "feature": "#684a3d",
+        "edges": "#5d4942",
+        "stone": "#dcbb90",
+        "timber": "#a8683f"
+      }
     },
     "slate": {
       "paint": [
@@ -845,7 +887,14 @@
           0.8972
         ]
       ],
-      "blocks": false
+      "blocks": false,
+      "swatches": {
+        "walls": "#e2e2e4",
+        "feature": "#6b7f93",
+        "edges": "#919396",
+        "stone": "#b4b4b8",
+        "timber": "#e6bf90"
+      }
     },
     "olive": {
       "paint": [
@@ -890,7 +939,66 @@
           0.3243
         ]
       ],
-      "blocks": false
+      "blocks": false,
+      "swatches": {
+        "walls": "#ebdac2",
+        "feature": "#7c7a58",
+        "edges": "#9a928f",
+        "stone": "#b0a090",
+        "timber": "#a2653f"
+      }
+    }
+  },
+  "original": {
+    "paint": [
+      [
+        1.0,
+        1.0,
+        1.0
+      ],
+      [
+        1.0,
+        1.0,
+        1.0
+      ],
+      [
+        1.0,
+        1.0,
+        1.0
+      ],
+      [
+        1.0,
+        1.0,
+        1.0
+      ],
+      [
+        1.0,
+        1.0,
+        1.0
+      ],
+      [
+        1.0,
+        1.0,
+        1.0
+      ],
+      [
+        1.0,
+        1.0,
+        1.0
+      ],
+      [
+        0.985,
+        0.4556,
+        0.2507
+      ]
+    ],
+    "blocks": false,
+    "swatches": {
+      "walls": "#e4e2dd",
+      "feature": "#835552",
+      "edges": "#4e545d",
+      "stone": "#7c7a79",
+      "timber": "#985a27"
     }
   }
 }

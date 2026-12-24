@@ -82,11 +82,24 @@ h1 { margin: 0; font: 400 34px/1.3 "Gotu Nepali", Gotu, serif; text-shadow: 0 1p
 .views [aria-pressed="true"] img { filter: none; box-shadow: 0 0 0 2px var(--slate), 0 0 0 4px var(--plaster), 0 6px 14px oklch(var(--shade) / 0.6); }
 
 /* More looks than fit, so the row runs off the edge to show that it slides. */
-.colours { display: grid; grid-auto-flow: column; grid-auto-columns: 104px; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.colours, .swatches { display: grid; grid-auto-flow: column; grid-auto-columns: 104px; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .colours button { display: grid; gap: 8px; padding: 4px 0 2px; color: var(--plaster-dim); font-size: 14px; }
 .colours img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--hair), 0 4px 10px oklch(var(--shade) / 0.5); transition: box-shadow var(--quick); }
 .colours [aria-pressed="true"] { color: var(--plaster); }
 .colours [aria-pressed="true"] img { box-shadow: 0 0 0 2px var(--slate), 0 0 0 4px var(--plaster); }
+
+.colours svg { display: block; width: 100%; aspect-ratio: 5 / 4; padding: 24px; border-radius: 12px; background: oklch(0.17 0.012 250); box-shadow: 0 0 0 1px var(--hair); }
+.colours [aria-pressed="true"] svg { box-shadow: 0 0 0 2px var(--slate), 0 0 0 4px var(--plaster); }
+
+/* His own mix: a part of the house, then paint chips for it. */
+.mixer { display: grid; gap: 8px; }
+.pieces { display: grid; grid-template-columns: repeat(5, 1fr); }
+.pieces button { padding: 0; border-radius: var(--r-in); color: var(--plaster-dim); font-size: 14px; }
+.pieces [aria-pressed="true"] { color: var(--plaster); background: oklch(0.17 0.012 250); box-shadow: inset 0 -1px 0 var(--hair); }
+.swatches { grid-auto-columns: 60px; padding: 4px; }
+.swatches button { height: 48px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--edge); }
+.swatches [aria-pressed="true"] { box-shadow: 0 0 0 2px var(--slate), 0 0 0 4px var(--plaster); }
+.swatches .blocks { background-image: linear-gradient(oklch(var(--shade) / 0.28) 1px, transparent 1px), linear-gradient(90deg, oklch(var(--shade) / 0.28) 1px, transparent 1px); background-size: 100% 12px, 18px 100%; }
 
 /* A plate of rocker switches, as on the wall inside the front door. */
 .plate { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: var(--r-in); background: oklch(0.13 0.01 250); box-shadow: inset 0 1px 3px oklch(var(--shade) / 0.9), 0 1px 0 var(--hair); }

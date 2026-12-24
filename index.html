@@ -58,6 +58,7 @@
     </section>
 
     <section class="tray slab colours" id="colours" aria-label="Colours of the house" hidden>
+      <button type="button" id="own" data-part="mixer" aria-pressed="false" aria-expanded="false" aria-controls="mixer"><svg viewBox="0 0 24 24"><path d="M5 4h12v5H5zM17 6.500h3V12h-9v3M9.500 15h3v5h-3z"/></svg>Your own</button>
       <button type="button" data-scheme="original" aria-pressed="true"><img loading="lazy" src="pictures/cards/original.webp" alt="" width="300" height="240">Original</button>
       <button type="button" data-scheme="terracotta" aria-pressed="false"><img loading="lazy" src="pictures/cards/terracotta.webp" alt="" width="300" height="240">Terracotta</button>
       <button type="button" data-scheme="forest" aria-pressed="false"><img loading="lazy" src="pictures/cards/forest.webp" alt="" width="300" height="240">Forest</button>
@@ -67,6 +68,17 @@
       <button type="button" data-scheme="chocolate" aria-pressed="false"><img loading="lazy" src="pictures/cards/chocolate.webp" alt="" width="300" height="240">Chocolate</button>
       <button type="button" data-scheme="slate" aria-pressed="false"><img loading="lazy" src="pictures/cards/slate.webp" alt="" width="300" height="240">Slate</button>
       <button type="button" data-scheme="olive" aria-pressed="false"><img loading="lazy" src="pictures/cards/olive.webp" alt="" width="300" height="240">Olive</button>
+    </section>
+
+    <section class="tray slab mixer" id="mixer" aria-label="Your own colours" hidden>
+      <div class="pieces">
+        <button type="button" data-piece="walls">Walls</button>
+        <button type="button" data-piece="feature">Feature</button>
+        <button type="button" data-piece="edges">Edges</button>
+        <button type="button" data-piece="stone">Stone</button>
+        <button type="button" data-piece="timber">Wood</button>
+      </div>
+      <div class="swatches" id="swatches"></div>
     </section>
 
     <section class="tray slab lights" id="lights" aria-label="Lights" hidden>
