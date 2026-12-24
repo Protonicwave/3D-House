@@ -1,106 +1,155 @@
 @font-face { font-family: Gotu; src: url(fonts/gotu.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Gotu Nepali"; src: url(fonts/ghar.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: Mukta; src: url(fonts/mukta.woff2) format("woff2"); font-display: swap; }
 
 :root {
   color-scheme: dark;
-  /* Slate from the roof edge, plaster from the walls, amber from the lamps. */
+  /* Slate from the roof edge, plaster from the walls, lamp from the lights themselves (set by script). */
   --slate: oklch(0.205 0.012 250);
-  --slate-raised: oklch(0.262 0.014 250);
-  --line: oklch(0.36 0.014 250);
+  --slate-high: oklch(0.335 0.015 250);
+  --slate-low: oklch(0.165 0.012 250);
   --plaster: oklch(0.945 0.012 80);
-  --plaster-dim: oklch(0.76 0.012 80);
-  --lamp: oklch(0.83 0.115 72);
-  --lamp-glow: 0 0 10px 1px oklch(0.83 0.115 72 / 0.55);
-  --radius: 10px;
-  --text: 1rem;
-  --text-title: 1.75rem;
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
-  --quick: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --plaster-dim: oklch(0.8 0.012 80);
+  --lamp: rgb(255 214 160);
+  --edge: oklch(0.95 0.01 80 / 0.22);
+  --hair: oklch(0.95 0.01 80 / 0.09);
+  --shade: 0.1 0.015 250;
+  --r-slab: 24px;
+  --r-in: 16px;
+  --settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --quick: 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-
+/* A spring, where the phone knows how. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --settle: linear(0, 0.005 1.2%, 0.023 2.8%, 0.094 6%, 0.494 18.8%, 0.591 22.2%, 0.67 25.5%, 0.738 28.7%, 0.795 32%, 0.845 35.5%, 0.884 39%, 0.921 43.2%, 0.95 48%, 0.972 53.2%, 0.986 59%, 0.995 65.5%, 1 73.5%, 1); }
+}
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  height: 100dvh;
-  overflow: hidden;
-  background: var(--slate);
-  color: var(--plaster);
-  font: 400 var(--text)/1.4 Mukta, system-ui, sans-serif;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-}
-
-.stage { position: relative; min-height: 0; overflow: hidden; }
-.poster, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* As dark as the first moment of the loading screen, which lights the house from there. */
-.poster { object-fit: cover; filter: brightness(0.2); }
-.poster.lit { filter: none; }
+body { overflow: hidden; background: var(--slate-low); color: var(--plaster); font: 400 16px/1.3 Mukta, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.stage, .opening, canvas { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
 canvas { touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
 canvas:focus-visible { outline-offset: -3px; }
 
-.title { position: absolute; inset: 0 0 auto; padding: calc(env(safe-area-inset-top) + var(--s3)) var(--s4) var(--s6); background: linear-gradient(oklch(0.2 0.02 250 / 0.5), transparent); pointer-events: none; }
-h1 { margin: 0; font: 400 var(--text-title)/1.1 Gotu, serif; text-shadow: 0 1px 10px oklch(0.2 0.03 250 / 0.6); }
-.notice { position: absolute; inset: auto var(--s4) var(--s4); margin: 0; text-align: center; pointer-events: none; text-shadow: 0 1px 6px oklch(0.15 0.02 250 / 0.9); }
+/* The plans, which the building work fades in over. Script lays them exactly where the house will stand. */
+.opening { background: oklch(0.3 0.045 250); transition: opacity 900ms ease; pointer-events: none; }
+.opening.done { opacity: 0; }
+.drawing { position: absolute; left: -4.35vw; bottom: 74px; width: 108.7vw; height: auto; max-width: none; }
+
+/* The paving runs on into shade, so that the controls stand on something dark. */
+.ground { position: absolute; inset: auto 0 0; height: 40%; pointer-events: none; background: linear-gradient(transparent, oklch(0.17 0.014 250 / 0.5) 45%, oklch(0.17 0.014 250) 80%); }
+
+button:disabled { cursor: default; color: var(--plaster-dim); }
+button { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; transition: transform var(--quick), color var(--quick), opacity var(--quick); }
+button:active { transform: scale(0.96); }
+:focus-visible { outline: 2px solid var(--plaster); outline-offset: 2px; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* One slab of slate, lit from the sky above it. */
+.slab {
+  border-radius: var(--r-slab);
+  background: linear-gradient(oklch(0.33 0.015 250 / 0.94), oklch(0.225 0.013 250 / 0.96));
+  box-shadow:
+    inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--hair), inset 0 -1px 0 oklch(var(--shade) / 0.6),
+    0 2px 4px oklch(var(--shade) / 0.25), 0 8px 16px oklch(var(--shade) / 0.25), 0 24px 40px oklch(var(--shade) / 0.35);
+}
+
+header { position: absolute; z-index: 1; inset: 0 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 20px 0; pointer-events: none; }
+h1 { margin: 0; font: 400 34px/1.3 "Gotu Nepali", Gotu, serif; text-shadow: 0 1px 14px oklch(var(--shade) / 0.45); }
+.more { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 14px); right: 12px; display: grid; place-items: center; width: 44px; padding: 0; filter: drop-shadow(0 1px 6px oklch(var(--shade) / 0.5)); }
+.more svg { width: 26px; }
+.menu { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 62px); right: 16px; display: grid; padding: 6px; }
+.menu button { font-variant-numeric: tabular-nums; padding: 0 16px; text-align: left; border-radius: var(--r-in); }
+
+.foot { position: absolute; inset: auto 16px calc(max(env(safe-area-inset-bottom), 12px) + 6px); display: grid; gap: 10px; transition: opacity 600ms, transform 700ms var(--settle); }
+.dock { display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px; }
+.dock button { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 52px; border-radius: 18px; color: var(--plaster-dim); font-size: 16px; }
+.dock svg { width: 23px; }
+.dock button[aria-expanded="true"] { color: var(--plaster); background: linear-gradient(oklch(0.17 0.012 250), oklch(0.215 0.012 250)); box-shadow: inset 0 2px 5px oklch(var(--shade) / 0.8), inset 0 -1px 0 var(--hair); }
+
+.tray { padding: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .tray, .sky { animation: rise 500ms var(--settle) both; }
+  .menu { animation: rise 260ms var(--settle) both; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+
+.views { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.views button { display: grid; gap: 8px; padding: 0 0 2px; color: var(--plaster-dim); font-size: 14px; white-space: nowrap; }
+.views img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--hair), 0 4px 10px oklch(var(--shade) / 0.5); transition: box-shadow var(--quick), filter var(--quick); filter: brightness(0.78); }
+.views [aria-pressed="true"] { color: var(--plaster); }
+.views [aria-pressed="true"] img { filter: none; box-shadow: 0 0 0 2px var(--slate), 0 0 0 4px var(--plaster), 0 6px 14px oklch(var(--shade) / 0.6); }
+
+/* A plate of rocker switches, as on the wall inside the front door. */
+.plate { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: var(--r-in); background: oklch(0.13 0.01 250); box-shadow: inset 0 1px 3px oklch(var(--shade) / 0.9), 0 1px 0 var(--hair); }
+.plate button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 92px; padding: 14px 0 11px; font-size: 14px; color: var(--plaster-dim); background: linear-gradient(oklch(0.25 0.012 250) 0 50%, oklch(0.32 0.014 250) 52%, oklch(0.36 0.014 250)); box-shadow: inset 0 -1px 0 var(--edge); transition: color var(--quick); }
+.plate button:first-child { border-radius: 13px 4px 4px 13px; }
+.plate button:last-child { border-radius: 4px 13px 13px 4px; }
+.plate button:active { transform: none; }
+.plate button[aria-pressed="true"] { color: var(--plaster); background: linear-gradient(oklch(0.4 0.015 250), oklch(0.34 0.014 250) 48%, oklch(0.24 0.012 250) 50%); box-shadow: inset 0 1px 0 var(--edge); }
+.plate i { width: 22px; height: 5px; border-radius: 3px; background: oklch(0.16 0.01 250); box-shadow: inset 0 1px 1px oklch(var(--shade) / 0.9); transition: background-color var(--quick); }
+.plate [aria-pressed="true"] i { background: var(--lamp); box-shadow: 0 0 9px color-mix(in srgb, var(--lamp) 60%, transparent); }
+
+.warmth { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 8px 6px 0; color: var(--plaster-dim); font-size: 14px; }
+input[type="range"] { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
+#warmth::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right in oklab, oklch(0.76 0.14 60), oklch(0.93 0.02 90), oklch(0.86 0.05 240)); box-shadow: inset 0 1px 3px oklch(var(--shade) / 0.6); }
+#warmth::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(to right in oklab, oklch(0.76 0.14 60), oklch(0.93 0.02 90), oklch(0.86 0.05 240)); }
+#warmth::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -9px; border-radius: 50%; background: linear-gradient(oklch(0.98 0.008 80), oklch(0.82 0.014 80)); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.9), 0 2px 6px oklch(var(--shade) / 0.6); }
+#warmth::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: oklch(0.93 0.012 80); }
+
+/* The sun hangs in the real sky, goes down at dusk, and the moon comes up after it. */
+.sky { position: absolute; inset: calc(env(safe-area-inset-top) + 74px) 20px auto; text-align: center; }
+#hour { display: block; font: 400 40px/1.15 Gotu, serif; text-shadow: 0 1px 16px oklch(var(--shade) / 0.5); }
+.arc { position: relative; height: 112px; margin: 6px 22px 0; }
+.arc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.arc path { vector-effect: non-scaling-stroke; }
+.path { stroke: oklch(0.97 0.01 80 / 0.75); stroke-dasharray: 1 7; stroke-width: 2; }
+.horizon { stroke: oklch(0.97 0.01 80 / 0.35); stroke-width: 1; }
+.orb { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px; border-radius: 50%; overflow: hidden; background: rgb(var(--colour)); box-shadow: 0 0 0 1px oklch(1 0 0 / 0.25), 0 0 26px 6px rgb(var(--colour) / calc(0.5 - 0.28 * var(--shadow))); pointer-events: none; }
+.orb b { position: absolute; inset: 0; border-radius: 50%; background: oklch(0.33 0.03 255); transform: translate(calc(-130% + 92% * var(--shadow)), -12%); }
+#time { position: absolute; inset: 0 -22px; width: calc(100% + 44px); height: 100%; opacity: 0; touch-action: none; }
+.arc:has(#time:focus-visible) { outline: 2px solid var(--plaster); outline-offset: 10px; border-radius: 8px; }
+.hours { position: relative; height: 44px; margin: 0 22px; }
+.hours button { position: absolute; padding: 0 6px; transform: translateX(-50%); font-size: 14px; white-space: nowrap; text-shadow: 0 1px 6px oklch(var(--shade) / 0.7); }
+.hours button.now { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+
+.notice { position: absolute; inset: auto 24px calc(env(safe-area-inset-bottom) + 44px); margin: 0; text-align: center; font: 400 24px/1.3 Gotu, serif; pointer-events: none; }
 .notice:empty { display: none; }
 
-.controls {
-  display: grid;
-  gap: var(--s3);
-  padding: var(--s2) max(var(--s4), env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + var(--s3)) max(var(--s4), env(safe-area-inset-left));
-  border-top: 1px solid var(--line);
-}
 .controls { transition: opacity 600ms; }
-.controls[inert] { opacity: 0; }
-body.quiet .controls { display: none; }
+.controls[inert], .quiet .controls { opacity: 0; }
+.controls[inert] .foot { transform: translateY(30px); }
+.quiet .controls { pointer-events: none; visibility: hidden; transition: opacity 600ms, visibility 0s 600ms; }
+header, .ground { transition: opacity 600ms; }
+body:not(.opened) header, .quiet header, .quiet .ground { opacity: 0; }
 
-button { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; transition: color var(--quick), background-color var(--quick), opacity var(--quick); }
-button:active { opacity: 0.6; }
-button:disabled { cursor: default; opacity: 1; }
-:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
-
-.views { display: flex; justify-content: space-between; }
-.views button { padding: 0 var(--s1); color: var(--plaster-dim); font-family: Gotu, serif; white-space: nowrap; }
-.views button[aria-pressed="true"] { color: var(--plaster); box-shadow: inset 0 -1px var(--plaster); }
-
-.marks { display: flex; justify-content: space-between; }
-.marks button { padding: 0; min-width: 44px; color: var(--plaster-dim); white-space: nowrap; }
-.marks button:first-child { text-align: left; }
-.marks button:last-child { text-align: right; }
-.marks button.now { color: var(--plaster); }
-
-input[type="range"] { appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
-input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--track, var(--line)); }
-input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track, var(--line)); }
-input[type="range"]::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; margin-top: -10px; border-radius: 50%; background: var(--plaster); }
-input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--plaster); }
-#time { --track: linear-gradient(to right in oklab, oklch(0.8 0.07 235), oklch(0.8 0.11 70), oklch(0.5 0.07 255), oklch(0.32 0.04 260)); margin-bottom: calc(-1 * var(--s3)); }
-#warmth { --track: linear-gradient(to right in oklab, oklch(0.76 0.14 60), oklch(0.93 0.02 90), oklch(0.86 0.05 240)); }
-
-.lights { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.lights button { display: grid; justify-items: center; gap: var(--s1); padding: var(--s3) 0 var(--s2); color: var(--plaster-dim); }
-.lights button + button { border-left: 1px solid var(--line); }
-.lights button:focus-visible { outline-offset: -3px; border-radius: var(--radius); }
-.lights i { width: 10px; height: 10px; border: 1px solid var(--plaster-dim); border-radius: 50%; transition: background-color var(--quick); }
-.lights button[aria-pressed="true"] { background: var(--slate-raised); color: var(--plaster); }
-.lights button[aria-pressed="true"] i { border-color: var(--lamp); background: var(--lamp); box-shadow: var(--lamp-glow); }
-
-.warmth { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s3); color: var(--plaster-dim); }
-.save { justify-self: center; padding: 0 var(--s4); color: var(--plaster-dim); font-variant-numeric: tabular-nums; }
-
-@media (orientation: landscape) {
-  body { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 320px; }
-  body.quiet { grid-template-columns: minmax(0, 1fr); }
-  .controls { align-content: center; gap: var(--s6); border-top: 0; border-left: 1px solid var(--line); overflow-y: auto; }
-}
-@media (orientation: landscape) and (max-height: 480px) {
-  .controls { gap: var(--s2); align-content: start; }
-  .lights button { padding: var(--s2) 0 var(--s1); }
-}
 @media (hover: hover) {
   button:hover:enabled { color: var(--plaster); }
+}
+/* Short phones: keep the sun's path clear of the roof. */
+@media (max-height: 740px) and (orientation: portrait) {
+  .sky { top: calc(env(safe-area-inset-top) + 48px); }
+  #hour { font-size: 28px; }
+  .arc { height: 62px; margin-top: 2px; }
+}
+
+/* Shade behind the words, for the brightest skies. */
+.sky::before { content: ""; position: absolute; z-index: -1; inset: -200px -20px -56px; background: linear-gradient(oklch(var(--shade) / 0.42) 70%, transparent); pointer-events: none; }
+
+/* Wide screens: the controls keep a hand's width, and leave the house in the open. */
+@media (min-width: 600px) {
+  .foot { left: 50%; width: 400px; margin-left: -200px; }
+  .stage::after { content: ""; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(oklch(var(--shade) / 0.5), transparent); transition: opacity 600ms; pointer-events: none; }
+  .quiet .stage::after { opacity: 0; }
+  .sky { left: 50%; width: 400px; margin-left: -200px; padding: 14px 20px 4px; border-radius: var(--r-slab); background: oklch(0.225 0.013 250 / 0.86); box-shadow: inset 0 0 0 1px var(--hair), 0 24px 40px oklch(var(--shade) / 0.35); }
+  .sky::before { display: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .foot { left: auto; right: max(env(safe-area-inset-right), 16px); width: 340px; margin: 0; }
+  .sky { left: max(env(safe-area-inset-left), 16px); top: 56px; width: 320px; margin: 0; }
+  #hour { font-size: 28px; }
+  .arc { height: 62px; margin-top: 2px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

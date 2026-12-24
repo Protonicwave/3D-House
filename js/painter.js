@@ -5,54 +5,111 @@ import { LAYERS, SATURATION } from "./light.js";
 // A finished frame keeps its brightness in full and its tint at half size, as the picture files do.
 const GREY = "128.0 / 255.0"; // the tint of a colourless pixel
 
-const VERTEX = `#version 300 es
-in vec2 spot;
-void main() { gl_Position = vec4(spot, 0.0, 1.0); }`;
-
-const FRAGMENT = `#version 300 es
+const HEADER = `#version 300 es
 precision highp float;
 precision highp sampler3D;
+uniform vec4 frame; // corner of the picture and its size, in screen pixels from the top left
+uniform float stageHeight, opacity;
+`;
+
+// The sky's own colour, averaged along the top of the picture. source gives seen(across), the picture there.
+const vertex = (source) => `${HEADER}
+in vec2 spot;
+flat out vec3 sky;
+${source}
+void main() {
+  gl_Position = vec4(spot, 0.0, 1.0);
+  sky = vec3(0.0);
+  for (int i = 0; i < 16; i++) sky += seen((float(i) + 0.5) / 16.0) / 16.0;
+}`;
+
+// Above the picture the sky goes on, deeper overhead as a real one is, and melts into the clouds below.
+const OVERHEAD = `
+flat in vec3 sky;
+vec3 overhead(vec3 seen) {
+  float y = stageHeight - gl_FragCoord.y;
+  float below = clamp((y - frame.y) / (0.26 * frame.w), 0.0, 1.0);
+  float grey = (sky.r + sky.g + sky.b) / 3.0;
+  float up = clamp(y / max(frame.y, 1.0), 0.0, 1.0);
+  float depth = up < 0.75 ? mix(0.46, 0.62, up / 0.75) : mix(0.62, 0.74, up * 4.0 - 3.0);
+  vec3 deep = mix(vec3(grey), sky, mix(2.2, 1.0, below)) * mix(depth, 0.8, below);
+  // A little noise, so that the slow change of colour shows no steps.
+  float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  return mix(seen, deep + noise / 255.0, 1.0 - below);
+}`;
+
+const SPLIT = `
+vec4 split(vec3 seen, int part) {
+  float brightness = dot(seen, vec3(0.299, 0.587, 0.114));
+  if (part == 1) return vec4(brightness, 0.0, 0.0, 1.0);
+  return vec4((seen.br - brightness) / vec2(1.772, 1.402) + ${GREY}, 0.0, 1.0);
+}`;
+
+const MIX = `
 uniform sampler2D layers[${LAYERS.length}];
 uniform vec3 gains[${LAYERS.length}];
 uniform sampler3D look;
 uniform float gamma, side, darkest, brightest;
-uniform vec4 frame; // corner of the picture and its size, in screen pixels from the top left
-uniform float stageHeight, opacity;
-uniform int part; // 0 for the whole colour, 1 for its brightness, 2 for its tint
-out vec4 colour;
 vec3 layer(vec4 picture, float saturation) {
   vec3 light = pow(picture.rgb, vec3(gamma));
   return mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, saturation);
 }
-void main() {
-  vec2 screen = vec2(gl_FragCoord.x, stageHeight - gl_FragCoord.y);
-  vec2 at = (screen - frame.xy) / frame.zw;
+vec3 mixed(vec2 at) {
   vec3 light = vec3(0.0);
   ${LAYERS.map((name, i) => `light += layer(texture(layers[${i}], at), ${(SATURATION[name] ?? 1).toFixed(2)}) * gains[${i}];`).join("\n  ")}
   vec3 stops = (log2(light + exp2(darkest)) - darkest) / (brightest - darkest);
-  vec3 seen = texture(look, (clamp(stops, 0.0, 1.0) * (side - 1.0) + 0.5) / side).rgb;
-  float brightness = dot(seen, vec3(0.299, 0.587, 0.114));
-  if (part == 0) colour = vec4(seen, opacity);
-  else if (part == 1) colour = vec4(brightness, 0.0, 0.0, 1.0);
-  else colour = vec4((seen.br - brightness) / vec2(1.772, 1.402) + ${GREY}, 0.0, 1.0);
+  return texture(look, (clamp(stops, 0.0, 1.0) * (side - 1.0) + 0.5) / side).rgb;
 }`;
-
-// A finished frame. Its first row is the bottom one, as the graphics chip draws it.
-const FRAME_FRAGMENT = `#version 300 es
-precision highp float;
-uniform sampler2D brightness, tint;
-uniform vec4 frame;
-uniform float stageHeight, opacity;
+const MIX_VERTEX = vertex(`${MIX}
+vec3 seen(float across) { return mixed(vec2(across, 0.002)); }`);
+const MIX_FRAGMENT = `${HEADER}${MIX}${OVERHEAD}${SPLIT}
+uniform int part; // 0 for the whole colour, 1 for its brightness, 2 for its tint
 out vec4 colour;
 void main() {
-  vec2 at = (gl_FragCoord.xy - vec2(frame.x, stageHeight - frame.y - frame.w)) / frame.zw;
+  vec3 seen = mixed((vec2(gl_FragCoord.x, stageHeight - gl_FragCoord.y) - frame.xy) / frame.zw);
+  colour = part == 0 ? vec4(overhead(seen), opacity) : split(seen, part);
+}`;
+
+// Splits a picture that is already mixed into the two sheets of a finished frame.
+const SPLIT_VERTEX = `#version 300 es
+in vec2 spot;
+void main() { gl_Position = vec4(spot, 0.0, 1.0); }`;
+const SPLIT_FRAGMENT = `${HEADER}${SPLIT}
+uniform sampler2D whole;
+uniform int part;
+out vec4 colour;
+void main() {
+  colour = split(texture(whole, vec2(gl_FragCoord.x, stageHeight - gl_FragCoord.y) / frame.zw).rgb, part);
+}`;
+
+// How one frame comes in over another.
+const BLENDS = ["plain", "soft", "rising"];
+
+// A finished frame. Its first row is the bottom one, as the graphics chip draws it.
+const FRAME = `
+uniform sampler2D brightness, tint;
+vec3 joined(vec2 at) {
   float grey = texture(brightness, at).r;
   vec2 lean = (texture(tint, at).rg - ${GREY}) * vec2(1.772, 1.402);
   float green = grey - (0.114 * lean.x + 0.299 * lean.y) / 0.587;
-  // A picture still blending in has soft sides and foot, as it may not reach the edges of the screen yet.
-  float inside = min(min(at.x, 1.0 - at.x), at.y);
-  float solid = opacity < 1.0 ? smoothstep(0.0, 0.25 * (1.0 - opacity), inside) : 1.0;
-  colour = vec4(grey + lean.y, green, grey + lean.x, opacity * solid);
+  return vec3(grey + lean.y, green, grey + lean.x);
+}`;
+const FRAME_VERTEX = vertex(`${FRAME}
+vec3 seen(float across) { return joined(vec2(across, 0.998)); }`);
+const FRAME_FRAGMENT = `${HEADER}${FRAME}${OVERHEAD}
+uniform int blend;
+out vec4 colour;
+void main() {
+  vec2 at = (gl_FragCoord.xy - vec2(frame.x, stageHeight - frame.y - frame.w)) / frame.zw;
+  float solid = opacity;
+  if (blend == 1 && opacity < 1.0) {
+    // Soft sides and foot, as the picture may not reach the edges of the screen yet.
+    solid *= smoothstep(0.0, 0.25 * (1.0 - opacity), min(min(at.x, 1.0 - at.x), at.y));
+  } else if (blend == 2) {
+    // From the ground up, as walls are built.
+    solid = 1.0 - smoothstep(opacity * 1.2 - 0.2, opacity * 1.2, gl_FragCoord.y / stageHeight);
+  }
+  colour = vec4(overhead(joined(at)), solid);
 }`;
 
 function shader(gl, type, source) {
@@ -62,9 +119,9 @@ function shader(gl, type, source) {
   return made;
 }
 
-function link(gl, fragment) {
+function link(gl, vertexSource, fragment) {
   const program = gl.createProgram();
-  gl.attachShader(program, shader(gl, gl.VERTEX_SHADER, VERTEX));
+  gl.attachShader(program, shader(gl, gl.VERTEX_SHADER, vertexSource));
   gl.attachShader(program, shader(gl, gl.FRAGMENT_SHADER, fragment));
   gl.bindAttribLocation(program, 0, "spot");
   gl.linkProgram(program);
@@ -95,8 +152,9 @@ export class Painter {
   constructor(gl, facts, lookPixels) {
     this.gl = gl;
     this.headroom = facts.headroom;
-    this.mixer = link(gl, FRAGMENT);
-    this.copier = link(gl, FRAME_FRAGMENT);
+    this.mixer = link(gl, MIX_VERTEX, MIX_FRAGMENT);
+    this.copier = link(gl, FRAME_VERTEX, FRAME_FRAGMENT);
+    this.splitter = link(gl, SPLIT_VERTEX, SPLIT_FRAGMENT);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -121,6 +179,9 @@ export class Painter {
     gl.useProgram(this.copier.program);
     gl.uniform1i(this.copier.at("brightness"), SPARE);
     gl.uniform1i(this.copier.at("tint"), SPARE + 1);
+    this.whole = { texture: this.texture(gl.TEXTURE_2D, SPARE), used: false };
+    gl.useProgram(this.splitter.program);
+    gl.uniform1i(this.splitter.at("whole"), SPARE);
   }
 
   texture(target, unit) {
@@ -148,11 +209,15 @@ export class Painter {
 
   send({ textures, shown }, layer, image) {
     if (shown.get(layer) === image) return;
+    this.upload(textures[LAYERS.indexOf(layer)], image);
+    shown.set(layer, image);
+  }
+
+  upload(texture, image) {
     const { gl } = this;
     gl.activeTexture(gl.TEXTURE0 + SPARE);
-    gl.bindTexture(gl.TEXTURE_2D, textures[LAYERS.indexOf(layer)]);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    shown.set(layer, image);
   }
 
   /** Room on the graphics chip for one finished frame. */
@@ -169,32 +234,61 @@ export class Painter {
     };
   }
 
+  /** Give a finished frame's room back. */
+  drop(surface) {
+    for (const { texture } of [surface.brightness, surface.tint]) this.gl.deleteTexture(texture);
+  }
+
   /** Mix the loaded layers into a finished frame. */
   bake(gains, surface) {
+    this.fill(surface, (sheet, part) => this.mix(this.baking, gains, { x: 0, y: 0 }, 1, sheet, sheet, 1, part));
+  }
+
+  /** Make a finished frame from a picture that is already mixed. */
+  split(image, surface) {
+    const { gl } = this;
+    this.upload(this.whole.texture, image);
+    this.whole.used = true;
+    this.fill(surface, (sheet, part) => {
+      this.place(this.splitter, { x: 0, y: 0 }, 1, sheet, sheet, 1);
+      gl.uniform1i(this.splitter.at("part"), part);
+      gl.activeTexture(gl.TEXTURE0 + SPARE);
+      gl.bindTexture(gl.TEXTURE_2D, this.whole.texture);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+  }
+
+  /** Draw the brightness, part 1, and the tint, part 2, onto their sheets. */
+  fill(surface, draw) {
     const { gl } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     [surface.brightness, surface.tint].forEach((sheet, i) => {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sheet.texture, 0);
-      this.mix(this.baking, gains, { x: 0, y: 0 }, 1, sheet, sheet, 1, i + 1);
+      draw(sheet, i + 1);
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  /** Give back the room used for baking until the next frame is loaded. */
+  /** Give back the room used for making frames until the next one is loaded. */
   release() {
-    const { gl } = this;
+    const { gl, whole } = this;
     const { textures, shown } = this.baking;
+    const used = [...shown.keys()].map((layer) => textures[LAYERS.indexOf(layer)]);
+    if (whole.used) used.push(whole.texture);
+    whole.used = false;
     gl.activeTexture(gl.TEXTURE0 + SPARE);
-    for (const layer of shown.keys()) {
-      gl.bindTexture(gl.TEXTURE_2D, textures[LAYERS.indexOf(layer)]);
+    for (const texture of used) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
     shown.clear();
   }
 
-  drawFrame(surface, corner, scale, picture, stage, opacity) {
+  /** Draw a finished frame. blend says how it comes in while opacity is less than 1. */
+  drawFrame(surface, corner, scale, picture, stage, opacity, blend) {
     const { gl } = this;
     this.place(this.copier, corner, scale, picture, stage, opacity);
+    gl.uniform1i(this.copier.at("blend"), BLENDS.indexOf(blend));
     [surface.brightness, surface.tint].forEach((sheet, i) => {
       gl.activeTexture(gl.TEXTURE0 + SPARE + i);
       gl.bindTexture(gl.TEXTURE_2D, sheet.texture);

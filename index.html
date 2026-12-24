@@ -13,41 +13,69 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="preload" href="fonts/gotu.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="pictures/blueprint.svg" as="image" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="js/boot.js"></script>
 </head>
 <body>
 <main class="stage" id="stage">
-  <img class="poster" id="poster" src="pictures/poster.webp" width="1440" height="1800" alt="The house at dusk with its lights on" fetchpriority="high">
   <canvas id="house" tabindex="0" role="application" aria-label="The house. Drag or use the left and right arrow keys to turn it, plus and minus to zoom, Enter to hide the controls."></canvas>
-  <header class="title"><h1>Ghar</h1></header>
-  <p class="notice" id="notice" role="status">Turning on the lights</p>
+  <div class="opening" id="opening"><img class="drawing" id="drawing" src="pictures/blueprint.svg" alt="" width="1440" height="1800"></div>
+  <div class="ground"></div>
+  <header><h1 lang="ne" aria-label="Ghar">घर</h1></header>
+  <p class="notice" id="notice" role="status">Drawing the plans</p>
 </main>
 <section class="controls" id="controls" aria-label="Controls" inert>
-  <div class="views" role="group" aria-label="View">
-    <button type="button" data-view="spin" aria-pressed="true">All round</button>
-    <button type="button" data-view="door" aria-pressed="false">Front door</button>
-    <button type="button" data-view="terrace" aria-pressed="false">Terrace</button>
-    <button type="button" data-view="above" aria-pressed="false">Above</button>
+  <button type="button" class="more" id="more" aria-label="More" aria-expanded="false" aria-controls="menu">
+    <svg viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
+  </button>
+  <div class="menu slab" id="menu" hidden>
+    <button type="button" id="save">Save for offline</button>
+    <button type="button" id="replay">Watch it being built</button>
   </div>
-  <div class="time">
-    <input type="range" id="time" min="0" max="3" step="0.01" value="2" aria-label="Time of day">
-    <div class="marks">
-      <button type="button" data-time="0">Morning</button>
-      <button type="button" data-time="1">Golden hour</button>
-      <button type="button" data-time="2">Dusk</button>
-      <button type="button" data-time="3">Night</button>
+
+  <section class="sky" id="sky" aria-label="Time of day" hidden>
+    <output id="hour" for="time">Dusk</output>
+    <div class="arc">
+      <svg viewBox="0 0 300 100" preserveAspectRatio="none"><path class="horizon" d="M0 100H300"/><path class="path" id="path"/></svg>
+      <i class="orb" id="orb"><b></b></i>
+      <input type="range" id="time" min="0" max="3" step="0.01" value="2" aria-label="Time of day">
     </div>
+    <div class="hours">
+      <button type="button" data-time="0" style="left: 0%">Morning</button>
+      <button type="button" data-time="1" style="left: 33.33%" aria-label="Golden hour">Golden</button>
+      <button type="button" data-time="2" style="left: 66.67%">Dusk</button>
+      <button type="button" data-time="3" style="left: 100%">Night</button>
+    </div>
+  </section>
+
+  <div class="foot">
+    <section class="tray slab views" id="views" aria-label="Views" hidden>
+      <button type="button" data-view="spin" aria-pressed="true"><img src="pictures/cards/00.webp" alt="" width="288" height="360">All round</button>
+      <button type="button" data-view="door" aria-pressed="false"><img src="pictures/cards/door.webp" alt="" width="288" height="360">Front door</button>
+      <button type="button" data-view="terrace" aria-pressed="false"><img src="pictures/cards/terrace.webp" alt="" width="288" height="360">Terrace</button>
+      <button type="button" data-view="above" aria-pressed="false"><img src="pictures/cards/above.webp" alt="" width="288" height="360">Above</button>
+    </section>
+
+    <section class="tray slab lights" id="lights" aria-label="Lights" hidden>
+      <div class="plate">
+        <button type="button" data-light="ceiling" aria-pressed="true"><i></i>Ceiling</button>
+        <button type="button" data-light="walls" aria-pressed="true"><i></i>Walls</button>
+        <button type="button" data-light="garden" aria-pressed="true"><i></i>Garden</button>
+        <button type="button" data-light="rooms" aria-pressed="true"><i></i>Rooms</button>
+      </div>
+      <label class="warmth">Warm<input type="range" id="warmth" min="-1" max="1" step="0.02" value="0" aria-label="Colour of the lights, warm to cool">Cool</label>
+    </section>
+
+    <nav class="dock slab" aria-label="Controls">
+      <button type="button" data-part="views" aria-expanded="false" aria-controls="views">
+        <svg viewBox="0 0 24 24"><path d="M3.5 11.5 12 5l8.500 6.500M6 10v9h12v-9M10 19v-5h4v5"/></svg>Views</button>
+      <button type="button" data-part="sky" aria-expanded="false" aria-controls="sky">
+        <svg viewBox="0 0 24 24"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 6v3M4.900 10.900l2.100 2.100M19.100 10.900 17 13"/></svg>Time</button>
+      <button type="button" data-part="lights" aria-expanded="false" aria-controls="lights">
+        <svg viewBox="0 0 24 24"><path d="M12 3v4M6 14a6 6 0 0 1 12 0zM10 17.500a2 2 0 0 0 4 0"/></svg>Lights</button>
+    </nav>
   </div>
-  <div class="lights" role="group" aria-label="Lights">
-    <button type="button" data-light="ceiling" aria-pressed="true"><i></i>Ceiling</button>
-    <button type="button" data-light="walls" aria-pressed="true"><i></i>Walls</button>
-    <button type="button" data-light="garden" aria-pressed="true"><i></i>Garden</button>
-    <button type="button" data-light="rooms" aria-pressed="true"><i></i>Rooms</button>
-  </div>
-  <label class="warmth"><span>Warm</span><input type="range" id="warmth" min="-1" max="1" step="0.02" value="0" aria-label="Colour of the lights, warm to cool"><span>Cool</span></label>
-  <button type="button" class="save" id="save">Save for offline</button>
 </section>
 </body>
 </html>
