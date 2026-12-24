@@ -1,29 +1,27 @@
 // Connects the controls and gestures to the pictures and the painter.
 
+import { Construction } from "./construction.js";
 import { Lap, viewName } from "./lap.js";
-import { LAMPS, LAYERS, SKIES, layerGains, neededLayers } from "./light.js";
+import { LAMPS, LAYERS, layerGains, neededLayers } from "./light.js";
 import { Live } from "./live.js";
-import { Pictures, fetchKept, keepAll, pictureUrl } from "./pictures.js";
+import { Panel } from "./panel.js";
+import { Pictures, fetchKept } from "./pictures.js";
 import { Turn } from "./turn.js";
 import { Walk } from "./walk.js";
 
-const OPENING = { from: -6, speed: 0.028 }; // a slow turn that comes to rest on the front
+const OPENING = 0.028; // speed of a short, slow turn towards the front door, to show that the house turns
 const FADE = 320; // ms for a lamp to come up, like a dimmer
 const TAP = { distance: 8, time: 300 };
 const REST = 100; // ms on one view, or in one light, before working on it in full
 const SHARPEN = 200; // ms for the sharp picture to fade in
-const LIGHT_UP = 700; // ms for the loading screen to light the house, at the quickest
-const LIGHTING_ORDER = ["rooms", "ceiling", "walls", "garden"]; // on the loading screen
+const SWEEP = { least: 500, hour: 250 }; // ms for the sun to reach another hour, and more for each hour between
+const FOOT = 74; // how far the house stands above the bottom of the screen, clear of the dock, in screen points
+const LIFTS = { views: 118, lights: 118 }; // and how much further while one of these is open
+const LIFTING = 90; // ms for about two thirds of the way
 // Pixels sent to the graphics chip in one frame. The last picture sent may run over.
 const SEND = 2e6;
 const SEND_AT_REST = 1e7;
-const SAVED = "ghar-saved-2"; // changed when there are more pictures to save
-
-export function allPictures(angles, closeUps) {
-  const views = [...Array(angles).keys()].map((view) => viewName(view, angles)).concat(closeUps);
-  const urls = (size) => LAYERS.flatMap((layer) => views.map((view) => pictureUrl(layer, view, size)));
-  return { small: urls("small"), large: urls("large") };
-}
+const SAVED = "ghar-saved-3"; // changed when there are more pictures to save
 
 export class App {
   constructor({ window, painter, facts, deps }) {
@@ -36,16 +34,15 @@ export class App {
     this.turn = new Turn(facts.angles, this.picture);
     this.walk = new Walk(this.turn, facts.closeUps);
     const closeUps = Object.keys(facts.closeUps);
+    this.pictures = new Pictures(deps, facts);
     const shared = {
       painter,
-      pictures: new Pictures(deps),
+      pictures: this.pictures,
       changed: () => this.refresh(),
       failed: () => this.fail(),
     };
     this.lap = new Lap({ ...shared, angles: facts.angles, closeUps });
     this.live = new Live(shared);
-    this.urls = allPictures(facts.angles, closeUps);
-    this.kept = 0;
     this.time = 2;
     this.warmth = 0;
     this.lamps = Object.fromEntries(LAMPS.map((lamp) => [lamp, 1]));
@@ -54,10 +51,10 @@ export class App {
     this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.canvas = this.find("#house");
     this.notice = this.find("#notice");
+    this.panel = new Panel(this.document, () => this.refresh());
     this.pending = false;
     this.last = 0;
-    this.loading = true;
-    this.lit = 0;
+    this.lift = 0;
     this.viewSince = 0;
     this.lightSince = 0;
   }
@@ -69,31 +66,56 @@ export class App {
   start() {
     this.window.addEventListener("resize", () => this.resize());
     this.canvas.addEventListener("webglcontextlost", () => this.window.location.reload());
-    if (!this.still) this.turn.position = OPENING.from;
     this.showSaved();
-    this.keepSmall();
+    this.listen();
     this.relight();
+    this.build();
     this.resize();
+  }
+
+  /** Show the house being built, from the drawing on. replay is for when everything is already here. */
+  async build(replay = false) {
+    this.building = true;
+    this.replay = replay;
+    this.ready = replay;
+    this.shownView = undefined;
+    this.document.body.classList.remove("opened", "quiet");
+    this.find("#controls").setAttribute("inert", "");
+    const { painter, deps, still } = this;
+    this.construction = new Construction({ painter, deps, still });
+    this.refresh();
+    await this.construction.load();
+    // The pictures of the building work come first, so that there is something to watch.
+    this.ready = true;
     this.refresh();
   }
 
-  /** Have the small pictures on the phone, so that the first change of light has something to show at once. */
-  async keepSmall() {
-    const report = (done, all) => {
-      this.kept = done / all;
-      this.refresh();
-    };
-    // One that is missing is asked for again when it is needed.
-    await keepAll(this.urls.small, this.deps, report).catch(() => report(1, 1));
+  watchAgain() {
+    this.look("spin", true);
+    this.turn.position = 0;
+    // A new address, because a drawing that has been shown does not draw itself again.
+    this.find("#drawing").src = `pictures/blueprint.svg?${this.last}`;
+    this.build(true);
   }
 
-  /** Everything needed to turn the house is ready: hand it over. */
-  finishLoading() {
-    this.loading = false;
+  /** The house stands and everything needed to turn it is ready: hand it over. */
+  open() {
+    this.building = false;
+    this.construction.clear();
     this.notice.textContent = "";
+    this.document.body.classList.add("opened");
     this.find("#controls").removeAttribute("inert");
-    this.listen();
-    if (!this.still) this.turn.speed = OPENING.speed;
+    if (!this.still) this.turn.speed = OPENING;
+    this.deps.keepApp();
+    this.keepLights();
+  }
+
+  /** Quietly have every other light on the phone, starting with the views nearest to where the house will rest. */
+  async keepLights() {
+    if (!this.deps.caches) return;
+    const views = this.lap.order(this.turn.landing, 1);
+    // One that is missing is asked for again when it is needed.
+    await this.pictures.keep(this.pictures.lights(views), 2, () => {}).catch(() => {});
   }
 
   // Drawing
@@ -109,7 +131,8 @@ export class App {
     // Hold the house still, because the new light shows first on the view at rest.
     this.turn.step(0);
     this.gains = layerGains(this.time, this.lamps, this.warmth);
-    this.lap.relight(this.gains);
+    const { time, warmth, lamps } = this;
+    this.lap.relight(this.gains, time === 2 && warmth === 0 && LAMPS.every((lamp) => lamps[lamp] === 1));
     this.relit = true;
     this.refresh();
   }
@@ -129,23 +152,41 @@ export class App {
     // The first frame after a rest has no meaningful time since the last one.
     const elapsed = Math.min(now - this.last, 50);
     this.last = now;
+    if (this.building) this.workOnSite(elapsed);
+    else this.showHouse(now, elapsed);
+  }
+
+  /** One frame of the building work, which keeps step with the loading. */
+  workOnSite(elapsed) {
+    const { construction, lap } = this;
+    if (this.ready) lap.work(0, 1, null, SEND_AT_REST);
+    const progress = lap.latest("00") ? (this.replay ? 1 : lap.progress()) : 0;
+    if (!this.failed) construction.advance(elapsed, progress, progress === 1 && !this.replay);
+    if (!this.failed) this.notice.textContent = construction.name;
+    this.paint();
+    if (construction.done) this.open();
+    this.refresh();
+  }
+
+  showHouse(now, elapsed) {
+    if (this.sweep) this.sweepTime(elapsed);
     if (this.walk.moving) this.walk.advance(elapsed);
     else if (this.turn.moving && !this.pointers.size) this.turn.glide(elapsed);
-    const fading = !this.loading && this.fadeLamps(elapsed);
+    const lifting = this.raise(elapsed);
+    const fading = this.fadeLamps(elapsed);
     const waiting = this.prepare(now, fading);
     const sharpening = this.sharpen(elapsed);
     this.paint();
-    // Last, because nothing else would ask for another frame once the last picture is in.
-    const lighting = this.loading && this.lightUp(elapsed);
-    if (this.turn.moving || this.walk.moving || fading || lighting || waiting || sharpening) this.refresh();
+    if (this.turn.moving || this.walk.moving || this.sweep || lifting || fading || waiting || sharpening) this.refresh();
   }
 
-  /** On the loading screen dusk falls back from night as the lamps come on, in step with the loading. */
-  lightUp(elapsed) {
-    const ready = this.shownView ? Math.min(this.lap.progress(), this.kept) : 0;
-    this.lit = Math.min(this.lit + (this.still ? 1 : elapsed / LIGHT_UP), ready);
-    if (this.lit === 1) this.finishLoading();
-    return this.lit < ready;
+  /** Move the house up out of the way of what is open. True while it is on its way. */
+  raise(elapsed) {
+    const goal = LIFTS[this.panel.part] ?? 0;
+    this.lift = goal + (this.lift - goal) * (this.still ? 0 : Math.exp(-elapsed / LIFTING));
+    if (Math.abs(this.lift - goal) < 0.5) this.lift = goal;
+    this.turn.foot = (FOOT + this.lift) * this.ratio;
+    return this.lift !== goal;
   }
 
   /** Load and send what the view needs. True if there is more to do without waiting for a download. */
@@ -160,35 +201,25 @@ export class App {
       this.relit = false;
       this.lightSince = now;
     }
-    const resting = this.loading || (rested && !walk.moving);
-    const steady = this.loading || now - this.lightSince >= REST;
+    const resting = rested && !walk.moving;
+    const steady = now - this.lightSince >= REST;
     const moving = turn.moving || walk.moving || fading || this.pointers.size > 0;
-    let left = this.loading || !moving ? SEND_AT_REST : SEND;
+    let left = moving ? SEND : SEND_AT_REST;
     if (resting) {
       live.follow(view);
-      this.askForLayers();
+      // This light first, then any other the controls may ask for.
+      const needed = neededLayers(this.gains);
+      live.ask(live.has(needed) ? LAYERS : needed);
       left = live.send(left);
     }
-    // On the loading screen only the full pictures count.
-    const sizes = this.loading ? ["large"] : ["small", "large"];
-    if (steady) lap.work(turn.landing, turn.speed < 0 ? -1 : 1, walk.goal, sizes, left);
+    if (steady) lap.work(turn.landing, turn.speed < 0 ? -1 : 1, walk.goal, left);
     return !resting || !steady || live.waiting.length > 0 || lap.busy;
-  }
-
-  /** What the view at rest needs next: something to show in any light, then sharpness, then that in any light. */
-  askForLayers() {
-    const { live } = this;
-    const needed = neededLayers(this.gains);
-    const wanted = this.loading ? needed : LAYERS;
-    if (!live.has(wanted, "small")) live.ask(wanted, "small");
-    else if (!live.has(needed, "large")) live.ask(needed, "large");
-    else live.ask(wanted, "large");
   }
 
   /** Fade the sharp picture in over the finished frame. True while it is fading. */
   sharpen(elapsed) {
     const { live } = this;
-    if (live.view !== this.view || !live.has(neededLayers(this.gains), "large")) return false;
+    if (live.view !== this.view || !live.has(neededLayers(this.gains))) return false;
     live.opacity = Math.min(live.opacity + (this.still ? 1 : elapsed / SHARPEN), 1);
     return live.opacity < 1;
   }
@@ -204,50 +235,46 @@ export class App {
     return fading;
   }
 
-  /** The light on show, and the layers it cannot be drawn without. */
-  shownLight() {
-    if (!this.loading) {
-      const gains = layerGains(this.time, this.levels, this.warmth);
-      return { gains, needed: neededLayers(gains) };
-    }
-    const lamps = LIGHTING_ORDER.map((lamp, i) => [lamp, Math.min(Math.max(this.lit * LAMPS.length - i, 0), 1)]);
-    const gains = layerGains(3 - this.lit, Object.fromEntries(lamps), 0);
-    return { gains, needed: neededLayers(gains).filter((layer) => SKIES.includes(layer)) };
+  paint() {
+    if (this.building) this.paintSite();
+    else if (this.walk.near && this.walk.depth < 1) this.paintWalk();
+    else this.paintView();
   }
 
-  paint() {
-    if (this.walk.near && this.walk.depth < 1) this.paintWalk();
-    else this.paintView();
-    if (this.shownView) this.find("#poster").hidden = true;
+  paintSite() {
+    const { construction, turn, lap } = this;
+    construction.paint(lap.latest("00"), turn.corner, turn.scale, this.picture, turn.stage);
+    this.find("#opening").classList.toggle("done", construction.stage >= 0);
   }
 
   paintWalk() {
     const { lap, turn, painter, walk, angle } = this;
     const { spin, closeUp, opacity } = walk.places();
-    painter.drawFrame(lap.latest(angle), spin.corner, spin.scale, this.picture, turn.stage, 1);
-    painter.drawFrame(lap.latest(walk.near), closeUp.corner, closeUp.scale, this.picture, turn.stage, opacity);
+    painter.drawFrame(lap.latest(angle), spin.corner, spin.scale, this.picture, turn.stage, 1, "plain");
+    painter.drawFrame(lap.latest(walk.near), closeUp.corner, closeUp.scale, this.picture, turn.stage, opacity, "soft");
     this.shownView = angle;
   }
 
   paintView() {
     const { live, lap, turn, painter, view } = this;
-    const { gains, needed } = this.shownLight();
+    const gains = layerGains(this.time, this.levels, this.warmth);
     const place = [turn.corner, turn.scale, this.picture, turn.stage];
-    const exact = this.loading ? undefined : lap.best(view);
-    const complete = live.view === view && live.has(needed, "small");
+    const exact = lap.best(view);
+    const complete = live.view === view && live.has(neededLayers(gains));
     if (complete && !exact) live.opacity = 1;
     // A view already on show stays there until it is ready in the new light.
     const standIn = view === this.angle && this.shownView !== view ? lap.closest(turn.view) : undefined;
-    const frame = this.loading ? undefined : (exact ?? standIn ?? lap.latest(view));
+    const frame = exact ?? standIn ?? lap.latest(view);
     const mixing = complete && live.opacity > 0;
-    if (!mixing && !frame) return;
-    if (!mixing || live.opacity < 1) painter.drawFrame(frame, ...place, 1);
+    if (!mixing || live.opacity < 1) painter.drawFrame(frame, ...place, 1, "plain");
     if (mixing) painter.draw(gains, ...place, live.opacity);
     if (mixing || exact) this.shownView = view;
   }
 
   fail() {
-    if (this.loading) this.notice.textContent = "The pictures could not be loaded. Check the connection, then open the app again.";
+    if (!this.building) return;
+    this.failed = true;
+    this.notice.textContent = "The pictures could not be loaded. Check the connection, then open the app again.";
   }
 
   // Controls
@@ -267,15 +294,21 @@ export class App {
       button.addEventListener("click", () => this.toggle(button));
     }
     for (const button of this.document.querySelectorAll("[data-time]")) {
-      button.addEventListener("click", () => this.setTime(Number(button.dataset.time)));
+      button.addEventListener("click", () => this.moveTo(Number(button.dataset.time)));
     }
-    this.find("#time").addEventListener("input", (event) => this.setTime(Number(event.target.value)));
+    this.find("#time").addEventListener("input", (event) => {
+      this.sweep = null;
+      this.setTime(Number(event.target.value));
+    });
     this.find("#warmth").addEventListener("input", (event) => {
       this.warmth = Number(event.target.value);
+      this.panel.showWarmth(this.warmth);
       this.relight();
     });
     this.find("#save").addEventListener("click", () => this.save());
-    this.showTime();
+    this.find("#replay").addEventListener("click", () => this.watchAgain());
+    this.panel.showTime(this.time);
+    this.panel.showWarmth(this.warmth);
   }
 
   resize() {
@@ -285,23 +318,41 @@ export class App {
     this.canvas.width = Math.round(box.width * ratio);
     this.canvas.height = Math.round(box.height * ratio);
     this.turn.resize(this.canvas.width, this.canvas.height);
+    this.turn.foot = (FOOT + this.lift) * ratio;
+    this.placeDrawing();
     // Resizing clears the canvas, so draw again before the browser shows it empty.
     this.paint();
   }
 
+  /** Lay the drawing exactly over the pictures that follow it. */
+  placeDrawing() {
+    const { corner, scale } = this.turn;
+    const { style } = this.find("#drawing");
+    const { width, height } = this.picture;
+    const box = { left: corner.x, top: corner.y, width: width * scale, height: height * scale };
+    for (const [side, value] of Object.entries(box)) style[side] = `${value / this.ratio}px`;
+  }
+
   setTime(time) {
     this.time = time;
-    this.showTime();
+    this.panel.showTime(time);
     this.relight();
   }
 
-  showTime() {
-    const { time } = this;
-    this.find("#time").value = time;
-    for (const button of this.document.querySelectorAll("[data-time]")) {
-      button.classList.toggle("now", Number(button.dataset.time) === Math.round(time));
-    }
-    this.find("#time").setAttribute("aria-valuetext", this.find(".now").textContent);
+  /** Let the sun travel to another hour. */
+  moveTo(time) {
+    const { least, hour } = SWEEP;
+    const length = this.still ? 0 : least + hour * Math.abs(time - this.time);
+    this.sweep = { from: this.time, to: time, length, gone: 0 };
+    this.refresh();
+  }
+
+  sweepTime(elapsed) {
+    const { sweep } = this;
+    sweep.gone += elapsed;
+    const t = sweep.gone < sweep.length ? sweep.gone / sweep.length : 1;
+    if (t === 1) this.sweep = null;
+    this.setTime(sweep.from + (sweep.to - sweep.from) * t * t * (3 - 2 * t));
   }
 
   toggle(button) {
@@ -311,17 +362,16 @@ export class App {
     this.relight();
   }
 
-  look(view) {
-    for (const button of this.document.querySelectorAll("[data-view]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.view === view));
-    }
-    this.walk.go(view === "spin" ? null : view, this.still);
+  look(view, atOnce = this.still) {
+    this.panel.press("view", view);
+    this.walk.go(view === "spin" ? null : view, atOnce);
     this.refresh();
   }
 
+  /** A tap on the house puts away what is open, or else hides all the controls. */
   quiet() {
-    this.document.body.classList.toggle("quiet");
-    this.resize();
+    if (this.panel.busy) this.panel.open(null);
+    else this.document.body.classList.toggle("quiet");
   }
 
   // Gestures, in screen pixels
@@ -332,6 +382,7 @@ export class App {
   }
 
   press(event) {
+    if (this.building) return;
     this.canvas.setPointerCapture(event.pointerId);
     this.pointers.set(event.pointerId, this.point(event));
     this.turn.hold();
@@ -371,7 +422,7 @@ export class App {
 
   wheel(event) {
     event.preventDefault();
-    if (this.walk.moving) return;
+    if (this.building || this.walk.moving) return;
     const { x, y } = this.point(event);
     this.turn.zoomAt(Math.exp(-event.deltaY / 400), x, y);
     this.refresh();
@@ -387,7 +438,7 @@ export class App {
       "-": () => this.turn.zoomAt(0.8, ...middle),
       Enter: () => this.quiet(),
     };
-    if (!actions[event.key]) return;
+    if (this.building || !actions[event.key]) return;
     event.preventDefault();
     if (!this.walk.moving) actions[event.key]();
     this.refresh();
@@ -412,8 +463,9 @@ export class App {
     button.disabled = true;
     try {
       await this.window.navigator.storage?.persist?.();
-      await keepAll(Object.values(this.urls).flat(), this.deps, (done, all) => {
-        button.textContent = `Saving ${Math.floor((done / all) * 100)}%`;
+      const { pictures, lap } = this;
+      await pictures.keep([...pictures.opening, ...pictures.lights(lap.order(0, 1))], 6, (done) => {
+        button.textContent = `Saving ${Math.floor(done * 100)}%`;
       });
       this.deps.storage.setItem(SAVED, "yes");
       this.showSaved();

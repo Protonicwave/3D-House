@@ -1,18 +1,21 @@
 // Keeps the app itself on the phone. Pictures are kept by js/pictures.js.
 
-const SHELL = "ghar-shell-1";
+const SHELL = "ghar-shell-2";
+const PICTURES = "ghar-pictures-2"; // as in js/pictures.js
 const FILES = [
   "./",
   "style.css",
   "manifest.webmanifest",
-  ...["boot", "decode", "lap", "light", "live", "main", "painter", "pictures", "turn", "walk"].map((file) => `js/${file}.js`),
+  ...["boot", "construction", "decode", "lap", "light", "live", "main", "painter", "panel", "pictures", "sky", "turn", "walk"].map((file) => `js/${file}.js`),
+  "fonts/ghar.woff2",
   "fonts/gotu.woff2",
   "fonts/mukta.woff2",
   "icons/icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "pictures/facts.json",
-  "pictures/poster.webp",
+  "pictures/blueprint.svg",
+  ...["00", "door", "terrace", "above"].map((view) => `pictures/cards/${view}.webp`),
 ];
 
 self.addEventListener("install", (event) => {
@@ -20,7 +23,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  const old = (names) => names.filter((name) => name.startsWith("ghar-shell-") && name !== SHELL);
+  const old = (names) => names.filter((name) => name.startsWith("ghar-") && name !== SHELL && name !== PICTURES);
   event.waitUntil(caches.keys().then((names) => Promise.all(old(names).map((name) => caches.delete(name)))));
 });
 

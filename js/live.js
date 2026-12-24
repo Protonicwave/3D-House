@@ -1,7 +1,5 @@
 // The light layers of the one view at rest, so that it can be sharp and answer the controls at once.
 
-const SIZES = ["small", "large"];
-
 export class Live {
   constructor({ painter, pictures, changed, failed }) {
     Object.assign(this, { painter, pictures, changed, failed });
@@ -14,29 +12,27 @@ export class Live {
     this.waiting?.forEach(({ image }) => image.close());
     this.view = view;
     this.waiting = [];
-    this.sizes = new Map();
+    this.shown = new Set();
     this.asked = new Set();
     this.opacity = 0;
   }
 
-  has(layers, size) {
-    return layers.every((layer) => SIZES.indexOf(this.sizes.get(layer)) >= SIZES.indexOf(size));
+  has(layers) {
+    return layers.every((layer) => this.shown.has(layer));
   }
 
-  ask(layers, size) {
-    const { view, sizes, asked } = this;
-    for (const layer of layers) {
-      const key = `${layer} ${size}`;
-      if (asked.has(key) || this.has([layer], size)) continue;
-      asked.add(key);
-      this.pictures.load(layer, view, size).then(
+  ask(layers) {
+    const { view, shown, asked } = this;
+    for (const layer of layers.filter((name) => !asked.has(name))) {
+      asked.add(layer);
+      this.pictures.load(layer, view, "large").then(
         (image) => {
-          if (this.sizes !== sizes) return image.close();
-          this.waiting.push({ layer, size, image });
+          if (this.shown !== shown) return image.close();
+          this.waiting.push({ layer, image });
           return this.changed();
         },
         () => {
-          asked.delete(key);
+          asked.delete(layer);
           this.failed();
         },
       );
@@ -47,12 +43,10 @@ export class Live {
   send(pixels) {
     let left = pixels;
     while (this.waiting.length && left > 0) {
-      const { layer, size, image } = this.waiting.shift();
-      if (!this.has([layer], size)) {
-        this.painter.show(layer, image);
-        this.sizes.set(layer, size);
-        left -= image.width * image.height;
-      }
+      const { layer, image } = this.waiting.shift();
+      this.painter.show(layer, image);
+      this.shown.add(layer);
+      left -= image.width * image.height;
       image.close();
     }
     return left;

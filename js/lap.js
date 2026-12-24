@@ -2,7 +2,8 @@
 
 import { neededLayers } from "./light.js";
 
-const AT_ONCE = { small: 8, large: 2 }; // views being loaded before no more of that size are asked for
+// Views being loaded before no more of that size are asked for.
+const AT_ONCE = { small: 8, large: 2, finished: 4 };
 
 export const viewName = (index, angles) => String(((index % angles) + angles) % angles).padStart(2, "0");
 
@@ -14,16 +15,21 @@ export class Lap {
     this.light = 0;
   }
 
-  /** Change the light. Frames made in the old light no longer count. */
-  relight(gains) {
+  /** Change the light. Frames made in the old light no longer count. ready is true if it comes already mixed. */
+  relight(gains, ready) {
     this.gains = gains;
+    this.sizes = ready ? ["finished"] : ["small", "large"];
     this.light += 1;
     [...this.jobs].forEach((job) => this.forget(job));
   }
 
   fresh(view, size) {
-    const frame = this.frames[size].get(view);
+    const frame = this.framesOf(size).get(view);
     return frame?.light === this.light ? frame.surface : undefined;
+  }
+
+  framesOf(size) {
+    return size === "small" ? this.frames.small : this.frames.large;
   }
 
   best(view) {
@@ -58,13 +64,13 @@ export class Lap {
 
   /**
    * Finish loaded views while there are pixels left to send this frame, and ask for the next ones,
-   * all of them in the first of the sizes before any in the second.
+   * all of them small before any in full.
    * direction is 1 or -1, the way the house is turning.
    */
-  work(index, direction, closeUp, sizes, pixels) {
+  work(index, direction, closeUp, pixels) {
     this.finish(pixels);
     const views = [...(closeUp ? [closeUp] : []), ...this.order(index, direction)];
-    for (const size of sizes) {
+    for (const size of this.sizes) {
       for (const view of views) {
         if (this.jobs.length >= AT_ONCE[size]) return;
         const ready = size === "small" ? this.best(view) : this.fresh(view, size);
@@ -80,7 +86,7 @@ export class Lap {
   }
 
   start(view, size) {
-    const layers = neededLayers(this.gains);
+    const layers = size === "finished" ? [size] : neededLayers(this.gains);
     const job = { view, size, layers, sent: 0 };
     this.jobs.push(job);
     Promise.allSettled(layers.map((layer) => this.pictures.load(layer, view, size))).then((results) => {
@@ -109,13 +115,14 @@ export class Lap {
       const job = this.jobs.find(({ sent }) => sent) ?? this.jobs.find(({ images }) => images);
       if (!job) return;
       const image = job.images[job.sent];
-      this.painter.load(job.layers[job.sent], image);
+      if (job.size !== "finished") this.painter.load(job.layers[job.sent], image);
       left -= image.width * image.height;
       job.sent += 1;
       if (job.sent === job.layers.length) {
-        const frames = this.frames[job.size];
+        const frames = this.framesOf(job.size);
         const surface = frames.get(job.view)?.surface ?? this.painter.surface(image.width, image.height);
-        this.painter.bake(this.gains, surface);
+        if (job.size === "finished") this.painter.split(image, surface);
+        else this.painter.bake(this.gains, surface);
         frames.set(job.view, { surface, light: this.light });
         this.forget(job);
       }

@@ -16,6 +16,7 @@ export class Turn {
     this.position = 0;
     this.speed = 0;
     this.stage = { width: 1, height: 1 };
+    this.foot = 0; // how far above the bottom of the stage the picture stands, if there is sky to spare
     this.reset();
   }
 
@@ -83,8 +84,8 @@ export class Turn {
     const width = this.picture.width * this.scale;
     const height = this.picture.height * this.scale;
     const spare = this.stage.height - height;
-    // A picture shorter than the stage stands on its lower edge, below open sky.
-    return { x: (this.stage.width - width) / 2 + this.x, y: (spare > 0 ? spare : spare / 2) + this.y };
+    // A picture shorter than the stage stands on its foot, below open sky.
+    return { x: (this.stage.width - width) / 2 + this.x, y: (spare > 0 ? spare - this.foot : spare / 2) + this.y };
   }
 
   pan(dx, dy) {
