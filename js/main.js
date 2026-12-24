@@ -6,6 +6,7 @@ import { LAMPS, LAYERS, layerGains, neededLayers } from "./light.js";
 import { Live } from "./live.js";
 import { Panel } from "./panel.js";
 import { Pictures, fetchKept } from "./pictures.js";
+import { slide } from "./slide.js";
 import { Turn } from "./turn.js";
 import { Walk } from "./walk.js";
 
@@ -296,12 +297,12 @@ export class App {
     for (const button of this.document.querySelectorAll("[data-time]")) {
       button.addEventListener("click", () => this.moveTo(Number(button.dataset.time)));
     }
-    this.find("#time").addEventListener("input", (event) => {
+    slide(this.find(".arc"), this.find("#time"), (time) => {
       this.sweep = null;
-      this.setTime(Number(event.target.value));
+      this.setTime(time);
     });
-    this.find("#warmth").addEventListener("input", (event) => {
-      this.warmth = Number(event.target.value);
+    slide(this.find(".blend"), this.find("#warmth"), (warmth) => {
+      this.warmth = warmth;
       this.panel.showWarmth(this.warmth);
       this.relight();
     });

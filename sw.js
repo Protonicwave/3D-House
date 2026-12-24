@@ -6,7 +6,7 @@ const FILES = [
   "./",
   "style.css",
   "manifest.webmanifest",
-  ...["boot", "construction", "decode", "lap", "light", "live", "main", "painter", "panel", "pictures", "sky", "turn", "walk"].map((file) => `js/${file}.js`),
+  ...["boot", "construction", "decode", "lap", "light", "live", "main", "painter", "panel", "pictures", "sky", "slide", "turn", "walk"].map((file) => `js/${file}.js`),
   "fonts/ghar.woff2",
   "fonts/gotu.woff2",
   "fonts/mukta.woff2",

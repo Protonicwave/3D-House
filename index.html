@@ -36,7 +36,7 @@
 
   <section class="sky" id="sky" aria-label="Time of day" hidden>
     <output id="hour" for="time">Dusk</output>
-    <div class="arc">
+    <div class="arc slide">
       <svg viewBox="0 0 300 100" preserveAspectRatio="none"><path class="horizon" d="M0 100H300"/><path class="path" id="path"/></svg>
       <i class="orb" id="orb"><b></b></i>
       <input type="range" id="time" min="0" max="3" step="0.01" value="2" aria-label="Time of day">
@@ -64,7 +64,7 @@
         <button type="button" data-light="garden" aria-pressed="true"><i></i>Garden</button>
         <button type="button" data-light="rooms" aria-pressed="true"><i></i>Rooms</button>
       </div>
-      <label class="warmth">Warm<input type="range" id="warmth" min="-1" max="1" step="0.02" value="0" aria-label="Colour of the lights, warm to cool">Cool</label>
+      <label class="warmth">Warm<span class="blend slide"><input type="range" id="warmth" min="-1" max="1" step="0.02" value="0" aria-label="Colour of the lights, warm to cool"></span>Cool</label>
     </section>
 
     <nav class="dock slab" aria-label="Controls">
