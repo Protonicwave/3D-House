@@ -1,6 +1,6 @@
 // The light layers of the one view at rest, so that it can be sharp and answer the controls at once.
 
-const SIZES = ["small", "medium", "large"];
+const SIZES = ["small", "large"];
 
 export class Live {
   constructor({ painter, pictures, changed, failed }) {
