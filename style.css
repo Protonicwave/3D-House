@@ -57,6 +57,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round
 
 header { position: absolute; z-index: 1; inset: 0 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 20px 0; pointer-events: none; }
 h1 { margin: 0; font: 400 34px/1.3 "Gotu Nepali", Gotu, serif; text-shadow: 0 1px 14px oklch(var(--shade) / 0.45); }
+.designs { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 14px); left: 80px; display: flex; padding: 0 3px; }
+/* The track is slimmer than what a finger may touch. */
+.designs::before { content: ""; position: absolute; inset: 5px 0; border-radius: 17px; background: oklch(0.2 0.013 250 / 0.6); box-shadow: inset 0 1px 3px oklch(var(--shade) / 0.6), 0 0 0 1px var(--hair); }
+.designs button { position: relative; isolation: isolate; padding: 0 15px; color: var(--plaster-dim); font-size: 15px; }
+.designs button::before { content: ""; position: absolute; z-index: -1; inset: 8px 0; border-radius: 14px; transition: background-color var(--quick); }
+.designs [aria-pressed="true"] { color: var(--slate); }
+.designs [aria-pressed="true"]::before { background: var(--plaster); }
+.designs [aria-busy]::before { animation: fetching 900ms ease-in-out infinite alternate; }
+@keyframes fetching { from { background: oklch(0.945 0.012 80 / 0.08); } to { background: oklch(0.945 0.012 80 / 0.4); } }
+.hitch { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 62px); left: 20px; right: 20px; margin: 0; text-shadow: 0 1px 6px oklch(var(--shade) / 0.8); pointer-events: none; animation: leave 6s forwards; }
+.hitch:empty { display: none; }
+@keyframes leave { 85% { opacity: 1; } to { opacity: 0; } }
 .more { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 14px); right: 12px; display: grid; place-items: center; width: 44px; padding: 0; filter: drop-shadow(0 1px 6px oklch(var(--shade) / 0.5)); }
 .more svg { width: 26px; }
 .menu { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 62px); right: 16px; display: grid; padding: 6px; }
@@ -93,7 +105,7 @@ h1 { margin: 0; font: 400 34px/1.3 "Gotu Nepali", Gotu, serif; text-shadow: 0 1p
 
 /* His own mix: a part of the house, then paint chips for it. */
 .mixer { display: grid; gap: 8px; }
-.pieces { display: grid; grid-template-columns: repeat(5, 1fr); }
+.pieces { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .pieces button { padding: 0; border-radius: var(--r-in); color: var(--plaster-dim); font-size: 14px; }
 .pieces [aria-pressed="true"] { color: var(--plaster); background: oklch(0.17 0.012 250); box-shadow: inset 0 -1px 0 var(--hair); }
 .swatches { grid-auto-columns: 60px; padding: 4px; }
@@ -145,11 +157,12 @@ header, .ground { transition: opacity 600ms; }
 body:not(.opened) header, .quiet header, .quiet .ground { opacity: 0; }
 
 @media (hover: hover) {
-  button:hover:enabled { color: var(--plaster); }
+  button:hover:enabled:not([data-design][aria-pressed="true"]) { color: var(--plaster); }
 }
 /* Short phones: keep the sun's path clear of the roof. */
 @media (max-height: 740px) and (orientation: portrait) {
   .sky { top: calc(env(safe-area-inset-top) + 48px); }
+  .controls:has(#sky:not([hidden])) .designs { visibility: hidden; } /* the name of the hour needs the room */
   #hour { font-size: 28px; }
   .arc { height: 62px; margin-top: 2px; }
 }

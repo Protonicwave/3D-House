@@ -1,6 +1,7 @@
 // Connects the controls and gestures to the pictures and the painter.
 
 import { Construction } from "./construction.js";
+import { factsOf } from "./designs.js";
 import { Lap, viewName } from "./lap.js";
 import { COLOURS, LAMPS, LAYERS, layerGains, neededLayers } from "./light.js";
 import { Live } from "./live.js";
@@ -23,7 +24,9 @@ const LIFTING = 90; // ms for about two thirds of the way
 // Pixels sent to the graphics chip in one frame. The last picture sent may run over.
 const SEND = 2e6;
 const SEND_AT_REST = 1e7;
-const SAVED = "ghar-saved-4"; // changed when there are more pictures to save
+const CHANGEOVER = 600; // ms for one design to fade into the other
+
+const looksOf = ({ original, schemes }) => ({ original, ...schemes });
 
 export class App {
   constructor({ window, painter, facts, deps }) {
@@ -31,22 +34,15 @@ export class App {
     this.document = window.document;
     this.painter = painter;
     this.deps = deps;
-    this.megabytes = facts.megabytes;
-    this.schemes = facts.schemes;
-    this.boxes = facts.boxes;
+    this.facts = facts; // about the design on show
+    this.next = null; // the design being fetched, if any, as its facts and its lap
+    this.leaving = null; // the lap of the design fading away, and how solid it still is
     this.picture = { width: facts.size[0], height: facts.size[1] };
     this.turn = new Turn(facts.angles, this.picture);
     this.walk = new Walk(this.turn, facts.closeUps);
-    const closeUps = Object.keys(facts.closeUps);
-    this.pictures = new Pictures(deps, facts);
-    const shared = {
-      painter,
-      pictures: this.pictures,
-      changed: () => this.refresh(),
-      failed: () => this.fail(),
-    };
-    this.lap = new Lap({ ...shared, angles: facts.angles, closeUps });
-    this.live = new Live(shared);
+    const failed = () => this.fail();
+    this.lap = this.lapOf(facts, { small: [], large: [] }, failed);
+    this.live = new Live({ painter, pictures: this.pictures, changed: () => this.refresh(), failed });
     this.time = 2;
     this.scheme = "original";
     this.lamps = Object.fromEntries(LAMPS.map((lamp) => [lamp, 1]));
@@ -55,8 +51,7 @@ export class App {
     this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.canvas = this.find("#house");
     this.notice = this.find("#notice");
-    const looks = { original: facts.original, ...facts.schemes };
-    this.mixer = new Mixer(this.document, looks, deps.storage, () => this.dress("own"));
+    this.mixer = new Mixer(this.document, looksOf(facts), deps.storage, () => this.dress("own"));
     this.panel = new Panel(this.document, () => this.refresh());
     this.pending = false;
     this.last = 0;
@@ -69,7 +64,20 @@ export class App {
     return this.document.querySelector(selector);
   }
 
+  lapOf(facts, spare, failed) {
+    const { painter, deps } = this;
+    const pictures = new Pictures(deps, facts);
+    const closeUps = Object.keys(facts.closeUps);
+    return new Lap({ painter, pictures, angles: facts.angles, closeUps, spare, changed: () => this.refresh(), failed });
+  }
+
+  /** Where the pictures of the design on show come from. */
+  get pictures() {
+    return this.lap.pictures;
+  }
+
   start() {
+    this.panel.press("design", this.facts.design);
     this.window.addEventListener("resize", () => this.resize());
     this.canvas.addEventListener("webglcontextlost", () => this.window.location.reload());
     this.showSaved();
@@ -88,7 +96,7 @@ export class App {
     this.document.body.classList.remove("opened", "quiet");
     this.find("#controls").setAttribute("inert", "");
     const { painter, deps, still } = this;
-    this.construction = new Construction({ painter, deps, still });
+    this.construction = new Construction({ painter, deps, folder: this.facts.folder, still });
     this.refresh();
     await this.construction.load();
     // The pictures of the building work come first, so that there is something to watch.
@@ -97,10 +105,12 @@ export class App {
   }
 
   watchAgain() {
+    this.stay();
+    if (this.leaving) this.changeOver(CHANGEOVER);
     this.look("spin", true);
     this.turn.position = 0;
     // A new address, because a drawing that has been shown does not draw itself again.
-    this.find("#drawing").src = `pictures/blueprint.svg?${this.last}`;
+    this.find("#drawing").src = `${this.facts.folder}blueprint.svg?${this.last}`;
     this.build(true);
   }
 
@@ -120,9 +130,12 @@ export class App {
   async keepLights() {
     if (!this.deps.caches) return;
     const views = this.lap.order(this.turn.landing, 1);
-    // One that is missing is asked for again when it is needed.
     const { pictures } = this;
-    await pictures.keep([...pictures.lights(views), ...pictures.colours(views)], 2, () => {}).catch(() => {});
+    const goOn = () => {
+      if (pictures !== this.pictures) throw new Error("another design is on show");
+    };
+    // One that is missing is asked for again when it is needed.
+    await pictures.keep([...pictures.lights(views), ...pictures.colours(views)], 2, goOn).catch(() => {});
   }
 
   // Drawing
@@ -138,16 +151,26 @@ export class App {
     // Hold the house still, because the new light shows first on the view at rest.
     this.turn.step(0);
     this.gains = layerGains(this.time, this.lamps);
-    const { time, lamps, coat } = this;
-    this.lap.relight(this.gains, time === 2 && !coat && LAMPS.every((lamp) => lamps[lamp] === 1), coat);
+    this.lightLap(this.lap, this.facts);
+    if (this.next) this.lightLap(this.next.lap, this.next.facts);
     this.relit = true;
     this.refresh();
   }
 
+  lightLap(lap, facts) {
+    const { time, lamps } = this;
+    const coat = this.coatFor(facts);
+    lap.relight(this.gains, time === 2 && !coat && LAMPS.every((lamp) => lamps[lamp] === 1), coat);
+  }
+
   /** What the painter needs to paint a view in the colours chosen, or nothing for the house as it was designed. */
   get coat() {
-    const chosen = this.scheme === "own" ? this.mixer.look : this.schemes[this.scheme];
-    return chosen && ((view) => ({ ...chosen, box: this.boxes[view] }));
+    return this.coatFor(this.facts);
+  }
+
+  coatFor(facts) {
+    const chosen = this.scheme === "own" ? this.mixer.mixed(looksOf(facts)) : facts.schemes[this.scheme];
+    return chosen && ((view) => ({ ...chosen, box: facts.boxes[view] }));
   }
 
   /** The pictures that the view at rest needs in the light and colours given. */
@@ -189,19 +212,22 @@ export class App {
 
   showHouse(now, elapsed) {
     if (this.sweep) this.sweepTime(elapsed);
-    if (this.walk.moving) this.walk.advance(elapsed);
+    if (this.walk.moving) this.walk.advance(this.canWalk ? elapsed : 0);
     else if (this.turn.moving && !this.pointers.size) this.turn.glide(elapsed);
     const lifting = this.raise(elapsed);
     const fading = this.fadeLamps(elapsed);
+    const changing = this.changeOver(elapsed);
     const waiting = this.prepare(now, fading);
     const sharpening = this.sharpen(elapsed);
     this.paint();
-    if (this.turn.moving || this.walk.moving || this.sweep || lifting || fading || waiting || sharpening) this.refresh();
+    const moving = this.turn.moving || this.walk.moving || this.sweep;
+    if (moving || lifting || fading || changing || waiting || sharpening) this.refresh();
   }
 
-  /** Move the house up out of the way of what is open. True while it is on its way. */
+  /** Move the house up out of the way of what is open, or down when nothing is there. True while it is on its way. */
   raise(elapsed) {
-    const goal = LIFTS[this.panel.part] ?? 0;
+    // With the controls hidden there is no shade to stand above, so the picture goes down to the edge.
+    const goal = this.document.body.classList.contains("quiet") ? -FOOT : (LIFTS[this.panel.part] ?? 0);
     this.lift = goal + (this.lift - goal) * (this.still ? 0 : Math.exp(-elapsed / LIFTING));
     if (Math.abs(this.lift - goal) < 0.5) this.lift = goal;
     this.turn.foot = (FOOT + this.lift) * this.ratio;
@@ -231,8 +257,11 @@ export class App {
       live.ask(live.has(needed) ? LAYERS : needed);
       left = live.send(left);
     }
-    if (steady) lap.work(turn.landing, turn.speed < 0 ? -1 : 1, walk.goal, left);
-    return !resting || !steady || live.waiting.length > 0 || lap.busy;
+    if (this.next) this.fetchNext(moving);
+    // Both designs pass through the same textures, and the one fading away still has its room.
+    const free = !this.leaving && !this.next?.lap?.halfway;
+    if (steady && free) lap.work(turn.landing, turn.speed < 0 ? -1 : 1, walk.goal, left);
+    return !resting || !steady || live.waiting.length > 0 || lap.busy || Boolean(this.next?.lap?.busy);
   }
 
   /** Fade the sharp picture in over the finished frame. True while it is fading. */
@@ -269,7 +298,7 @@ export class App {
   paintWalk() {
     const { lap, turn, painter, walk, angle } = this;
     const { spin, closeUp, opacity } = walk.places();
-    painter.drawFrame(lap.latest(angle), spin.corner, spin.scale, this.picture, turn.stage, 1, "plain");
+    painter.drawFrame(lap.latest(angle) ?? lap.closest(turn.view), spin.corner, spin.scale, this.picture, turn.stage, 1, "plain");
     painter.drawFrame(lap.latest(walk.near), closeUp.corner, closeUp.scale, this.picture, turn.stage, opacity, "soft");
     this.shownView = angle;
   }
@@ -285,15 +314,100 @@ export class App {
     const standIn = view === this.angle && this.shownView !== view ? lap.closest(turn.view) : undefined;
     const frame = exact ?? standIn ?? lap.latest(view);
     const mixing = complete && live.opacity > 0;
+    // Just after a change of design there may be nothing yet. What the screen shows then stays.
+    if (!frame && !mixing) return;
     if (!mixing || live.opacity < 1) painter.drawFrame(frame, ...place, 1, "plain");
     if (mixing) painter.draw(gains, ...place, live.opacity, this.coat?.(view));
     if (mixing || exact) this.shownView = view;
+    const before = this.leaving?.lap.latest(view);
+    if (before) painter.drawFrame(before, ...place, this.leaving.opacity, "plain");
   }
 
   fail() {
     if (!this.building) return;
     this.failed = true;
     this.notice.textContent = "The pictures could not be loaded. Check the connection, then open the app again.";
+  }
+
+  // The other design
+
+  /** Fetch another design, and show it as soon as the view at rest is here. The one on show can be used meanwhile. */
+  async show(design) {
+    this.stay();
+    this.find("#hitch").textContent = "";
+    if (design === this.facts.design) return;
+    const next = {};
+    this.next = next;
+    this.find(`[data-design=${design}]`).setAttribute("aria-busy", "true");
+    const failed = () => (this.next === next ? this.giveUp() : this.fail());
+    try {
+      next.facts = await factsOf(design, this.deps);
+    } catch {
+      failed();
+    }
+    if (this.next !== next) return;
+    next.lap = this.lapOf(next.facts, this.lap.spare, failed);
+    this.lightLap(next.lap, next.facts);
+    this.refresh();
+  }
+
+  /** Stop fetching the other design. */
+  stay() {
+    this.next?.lap?.stop();
+    this.next = null;
+    this.find("[data-design][aria-busy]")?.removeAttribute("aria-busy");
+  }
+
+  giveUp() {
+    this.stay();
+    this.find("#hitch").textContent = "That design could not be loaded. Check the connection.";
+  }
+
+  /** Get the view at rest ready in the other design, then change over. */
+  fetchNext(moving) {
+    const { view, next: { lap } } = this;
+    if (!lap || moving) return;
+    if (!lap.jobs.some((job) => job.view === view) && !lap.best(view)) lap.start(view, "large");
+    if (!this.lap.halfway) lap.finish(SEND);
+    if (lap.best(view) && !this.leaving) this.change();
+  }
+
+  /** Put the other design on show, from the same side, in the same light and colours. */
+  change() {
+    const { next: { facts, lap }, walk, live } = this;
+    this.lap.stop();
+    this.leaving = { lap: this.lap, opacity: 1 };
+    this.stay();
+    this.facts = facts;
+    this.lap = lap;
+    live.follow(null);
+    live.pictures = lap.pictures;
+    walk.closeUps = facts.closeUps;
+    if (walk.near) this.turn.position = facts.closeUps[walk.near].angle;
+    this.mixer.use(looksOf(facts));
+    this.panel.press("design", facts.design);
+    for (const card of this.document.querySelectorAll("[data-card]")) card.src = `${facts.folder}cards/${card.dataset.card}.webp`;
+    this.showSaved();
+    this.keepLights();
+    this.refresh();
+  }
+
+  /** Fade the last design away, then use its room for this one. True while it is fading. */
+  changeOver(elapsed) {
+    if (!this.leaving) return false;
+    this.leaving.opacity -= this.still ? 1 : elapsed / CHANGEOVER;
+    if (this.leaving.opacity <= 0) {
+      this.lap.takeOver(this.leaving.lap);
+      this.leaving = null;
+    }
+    return true;
+  }
+
+  /** Whether there is a picture to show at both ends of the walk. After a change of design they may still be on their way. */
+  get canWalk() {
+    const { walk: { near, goal }, lap, angle } = this;
+    const ends = [near, goal].filter(Boolean).every((view) => lap.latest(view));
+    return ends && Boolean(lap.latest(angle) ?? lap.closest(this.turn.view));
   }
 
   // Controls
@@ -308,6 +422,9 @@ export class App {
     canvas.addEventListener("keydown", (event) => this.key(event));
     for (const button of this.document.querySelectorAll("[data-view]")) {
       button.addEventListener("click", () => this.look(button.dataset.view));
+    }
+    for (const button of this.document.querySelectorAll("[data-design]")) {
+      button.addEventListener("click", () => this.show(button.dataset.design));
     }
     for (const button of this.document.querySelectorAll("[data-scheme]")) {
       button.addEventListener("click", () => this.dress(button.dataset.scheme));
@@ -480,25 +597,27 @@ export class App {
 
   showSaved() {
     const button = this.find("#save");
-    const saved = this.deps.storage.getItem(SAVED) === "yes";
+    const saved = this.deps.storage.getItem(this.facts.saved) === "yes";
     button.disabled = saved || !this.deps.caches;
     button.hidden = !this.deps.caches;
-    button.textContent = saved ? "Saved on this phone" : `Save for offline, ${this.megabytes} MB`;
+    button.textContent = saved ? "Saved on this phone" : `Save for offline, ${this.facts.megabytes} MB`;
   }
 
   async save() {
     const button = this.find("#save");
     button.disabled = true;
+    const { pictures, facts } = this;
+    const onShow = () => pictures === this.pictures; // or else the button is about the other design by now
     try {
       await this.window.navigator.storage?.persist?.();
-      const { pictures } = this;
       const views = this.lap.order(0, 1);
       await pictures.keep([...pictures.opening, ...pictures.lights(views), ...pictures.colours(views)], 6, (done) => {
-        button.textContent = `Saving ${Math.floor(done * 100)}%`;
+        if (onShow()) button.textContent = `Saving ${Math.floor(done * 100)}%`;
       });
-      this.deps.storage.setItem(SAVED, "yes");
+      this.deps.storage.setItem(facts.saved, "yes");
       this.showSaved();
     } catch {
+      if (!onShow()) return;
       button.disabled = false;
       button.textContent = "Saving stopped. Try again";
     }
