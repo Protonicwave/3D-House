@@ -8,8 +8,9 @@ const AT_ONCE = { small: 8, large: 2, finished: 4 };
 export const viewName = (index, angles) => String(((index % angles) + angles) % angles).padStart(2, "0");
 
 export class Lap {
-  constructor({ painter, pictures, angles, closeUps, changed, failed }) {
-    Object.assign(this, { painter, pictures, angles, closeUps, changed, failed });
+  /** spare holds the room of frames that are no longer needed, by size, to be used again. */
+  constructor({ painter, pictures, angles, closeUps, spare, changed, failed }) {
+    Object.assign(this, { painter, pictures, angles, closeUps, spare, changed, failed });
     this.frames = { small: new Map(), large: new Map() };
     this.jobs = [];
     this.light = 0;
@@ -24,7 +25,18 @@ export class Lap {
     this.coat = coat;
     this.sizes = ready ? ["finished"] : ["small", "large"];
     this.light += 1;
+    this.stop();
+  }
+
+  stop() {
     [...this.jobs].forEach((job) => this.forget(job));
+  }
+
+  /** Use the room of another lap that is over, as there is not enough for two. */
+  takeOver(other) {
+    for (const [size, frames] of Object.entries(other.frames)) {
+      this.spare[size].push(...[...frames.values()].map(({ surface }) => surface));
+    }
   }
 
   fresh(view, size) {
@@ -89,6 +101,11 @@ export class Lap {
     return this.jobs.some((job) => job.images);
   }
 
+  /** True while the pictures of a view are only partly sent. */
+  get halfway() {
+    return this.jobs.some((job) => job.sent);
+  }
+
   start(view, size) {
     const layers = size === "finished" ? [size] : [...(this.coat ? COLOURS : []), ...neededLayers(this.gains)];
     const job = { view, size, layers, sent: 0 };
@@ -124,7 +141,8 @@ export class Lap {
       job.sent += 1;
       if (job.sent === job.layers.length) {
         const frames = this.framesOf(job.size);
-        const surface = frames.get(job.view)?.surface ?? this.painter.surface(image.width, image.height);
+        const spare = this.spare[job.size === "small" ? "small" : "large"];
+        const surface = frames.get(job.view)?.surface ?? spare.pop() ?? this.painter.surface(image.width, image.height);
         if (job.size === "finished") this.painter.split(image, surface);
         else this.painter.bake(this.gains, surface, this.coat?.(job.view));
         frames.set(job.view, { surface, light: this.light });

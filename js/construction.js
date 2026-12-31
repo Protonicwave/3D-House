@@ -24,8 +24,9 @@ const EASE = 400; // ms for the pace to settle
 const OWN_SHARE = 0.07; // of the whole download, for the pictures of the building work
 
 export class Construction {
-  constructor({ painter, deps, still }) {
-    Object.assign(this, { painter, deps, still });
+  /** folder is where the pictures of the design are. */
+  constructor({ painter, deps, folder, still }) {
+    Object.assign(this, { painter, deps, folder, still });
     this.frames = [];
     this.loaded = false;
     this.drawing = 0; // how long the drawing has been up, as a share of its time
@@ -54,7 +55,7 @@ export class Construction {
   }
 
   async picture(name) {
-    const response = await fetchKept(`pictures/building/${name}.webp`, this.deps);
+    const response = await fetchKept(`${this.folder}building/${name}.webp`, this.deps);
     return this.deps.createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   }
 

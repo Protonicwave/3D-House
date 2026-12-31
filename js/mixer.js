@@ -7,12 +7,22 @@ const PLACES = { walls: [3, 4], feature: [2], edges: [1], stone: [5], timber: [6
 export class Mixer {
   /** looks maps each name to its paint and swatches. changed is called after every choice. */
   constructor(document, looks, storage, changed) {
-    Object.assign(this, { document, looks, storage, changed });
+    Object.assign(this, { document, storage, changed });
     // For each part, the name of the look its colour comes from.
     this.mix = JSON.parse(storage.getItem(MIX));
     for (const button of document.querySelectorAll("[data-piece]")) {
       button.addEventListener("click", () => this.show(button.dataset.piece));
     }
+    this.use(looks);
+  }
+
+  /** Mix the looks of another design. Only the parts that it has can be chosen. */
+  use(looks) {
+    this.looks = looks;
+    for (const button of this.document.querySelectorAll("[data-piece]")) {
+      button.hidden = !(button.dataset.piece in looks.original.swatches);
+    }
+    if (this.piece) this.show(this.piece in looks.original.swatches ? this.piece : "walls");
   }
 
   /** Carry on with the last mix, or begin with every part as it is in the look given. */
@@ -53,10 +63,15 @@ export class Mixer {
 
   /** The mix as a look of its own, for the painter. */
   get look() {
-    const paint = [...this.looks.original.paint];
+    return this.mixed(this.looks);
+  }
+
+  /** The same mix, made from the looks of any design. */
+  mixed(looks) {
+    const paint = [...looks.original.paint];
     for (const [piece, places] of Object.entries(PLACES)) {
-      for (const place of places) paint[place] = this.looks[this.mix[piece]].paint[place];
+      for (const place of places) paint[place] = looks[this.mix[piece]].paint[place];
     }
-    return { paint, blocks: this.looks[this.mix.stone].blocks };
+    return { paint, blocks: looks[this.mix.stone].blocks };
   }
 }

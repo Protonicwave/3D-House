@@ -1,4 +1,5 @@
 /* node:coverage disable - only hands the browser's own parts to tested code */
+import { OPENS_WITH, factsOf } from "./designs.js";
 import { App, lookPixels } from "./main.js";
 import { Painter } from "./painter.js";
 import { decoder } from "./pictures.js";
@@ -12,7 +13,7 @@ const deps = {
   keepApp: () => navigator.serviceWorker?.register("sw.js"),
 };
 const gl = document.querySelector("#house").getContext("webgl2", { alpha: false, antialias: false });
-const facts = await (await fetch("pictures/facts.json")).json();
+const facts = await factsOf(OPENS_WITH, deps);
 if (gl) {
   const painter = new Painter(gl, facts, await lookPixels(deps, document));
   new App({ window, painter, facts, deps }).start();

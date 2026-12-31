@@ -13,19 +13,24 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="preload" href="pictures/blueprint.svg" as="image" type="image/svg+xml">
+<link rel="preload" href="pictures/new/blueprint.svg" as="image" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="js/boot.js"></script>
 </head>
 <body>
 <main class="stage" id="stage">
   <canvas id="house" tabindex="0" role="application" aria-label="The house. Drag or use the left and right arrow keys to turn it, plus and minus to zoom, Enter to hide the controls."></canvas>
-  <div class="opening" id="opening"><img class="drawing" id="drawing" src="pictures/blueprint.svg" alt="" width="1440" height="1800"></div>
+  <div class="opening" id="opening"><img class="drawing" id="drawing" src="pictures/new/blueprint.svg" alt="" width="1440" height="1800"></div>
   <div class="ground"></div>
   <header><h1 lang="ne" aria-label="Ghar">घर</h1></header>
   <p class="notice" id="notice" role="status">Drawing the plans</p>
 </main>
 <section class="controls" id="controls" aria-label="Controls" inert>
+  <div class="designs" role="group" aria-label="Design of the house">
+    <button type="button" data-design="new" aria-pressed="true">New</button>
+    <button type="button" data-design="first" aria-pressed="false">First</button>
+  </div>
+  <p class="hitch" id="hitch" role="status"></p>
   <button type="button" class="more" id="more" aria-label="More" aria-expanded="false" aria-controls="menu">
     <svg viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
   </button>
@@ -51,23 +56,23 @@
 
   <div class="foot">
     <section class="tray slab views" id="views" aria-label="Views" hidden>
-      <button type="button" data-view="spin" aria-pressed="true"><img src="pictures/cards/00.webp" alt="" width="288" height="360">All round</button>
-      <button type="button" data-view="door" aria-pressed="false"><img src="pictures/cards/door.webp" alt="" width="288" height="360">Front door</button>
-      <button type="button" data-view="terrace" aria-pressed="false"><img src="pictures/cards/terrace.webp" alt="" width="288" height="360">Terrace</button>
-      <button type="button" data-view="above" aria-pressed="false"><img src="pictures/cards/above.webp" alt="" width="288" height="360">Above</button>
+      <button type="button" data-view="spin" aria-pressed="true"><img data-card="00" src="pictures/new/cards/00.webp" alt="" width="288" height="360">All round</button>
+      <button type="button" data-view="door" aria-pressed="false"><img data-card="door" src="pictures/new/cards/door.webp" alt="" width="288" height="360">Front door</button>
+      <button type="button" data-view="terrace" aria-pressed="false"><img data-card="terrace" src="pictures/new/cards/terrace.webp" alt="" width="288" height="360">Terrace</button>
+      <button type="button" data-view="above" aria-pressed="false"><img data-card="above" src="pictures/new/cards/above.webp" alt="" width="288" height="360">Above</button>
     </section>
 
     <section class="tray slab colours" id="colours" aria-label="Colours of the house" hidden>
       <button type="button" id="own" data-part="mixer" aria-pressed="false" aria-expanded="false" aria-controls="mixer"><svg viewBox="0 0 24 24"><path d="M5 4h12v5H5zM17 6.500h3V12h-9v3M9.500 15h3v5h-3z"/></svg>Your own</button>
-      <button type="button" data-scheme="original" aria-pressed="true"><img loading="lazy" src="pictures/cards/original.webp" alt="" width="300" height="240">Original</button>
-      <button type="button" data-scheme="terracotta" aria-pressed="false"><img loading="lazy" src="pictures/cards/terracotta.webp" alt="" width="300" height="240">Terracotta</button>
-      <button type="button" data-scheme="forest" aria-pressed="false"><img loading="lazy" src="pictures/cards/forest.webp" alt="" width="300" height="240">Forest</button>
-      <button type="button" data-scheme="charcoal" aria-pressed="false"><img loading="lazy" src="pictures/cards/charcoal.webp" alt="" width="300" height="240">Charcoal</button>
-      <button type="button" data-scheme="rose" aria-pressed="false"><img loading="lazy" src="pictures/cards/rose.webp" alt="" width="300" height="240">Rose</button>
-      <button type="button" data-scheme="taupe" aria-pressed="false"><img loading="lazy" src="pictures/cards/taupe.webp" alt="" width="300" height="240">Taupe</button>
-      <button type="button" data-scheme="chocolate" aria-pressed="false"><img loading="lazy" src="pictures/cards/chocolate.webp" alt="" width="300" height="240">Chocolate</button>
-      <button type="button" data-scheme="slate" aria-pressed="false"><img loading="lazy" src="pictures/cards/slate.webp" alt="" width="300" height="240">Slate</button>
-      <button type="button" data-scheme="olive" aria-pressed="false"><img loading="lazy" src="pictures/cards/olive.webp" alt="" width="300" height="240">Olive</button>
+      <button type="button" data-scheme="original" aria-pressed="true"><img loading="lazy" data-card="original" src="pictures/new/cards/original.webp" alt="" width="300" height="240">Original</button>
+      <button type="button" data-scheme="terracotta" aria-pressed="false"><img loading="lazy" data-card="terracotta" src="pictures/new/cards/terracotta.webp" alt="" width="300" height="240">Terracotta</button>
+      <button type="button" data-scheme="forest" aria-pressed="false"><img loading="lazy" data-card="forest" src="pictures/new/cards/forest.webp" alt="" width="300" height="240">Forest</button>
+      <button type="button" data-scheme="charcoal" aria-pressed="false"><img loading="lazy" data-card="charcoal" src="pictures/new/cards/charcoal.webp" alt="" width="300" height="240">Charcoal</button>
+      <button type="button" data-scheme="rose" aria-pressed="false"><img loading="lazy" data-card="rose" src="pictures/new/cards/rose.webp" alt="" width="300" height="240">Rose</button>
+      <button type="button" data-scheme="taupe" aria-pressed="false"><img loading="lazy" data-card="taupe" src="pictures/new/cards/taupe.webp" alt="" width="300" height="240">Taupe</button>
+      <button type="button" data-scheme="chocolate" aria-pressed="false"><img loading="lazy" data-card="chocolate" src="pictures/new/cards/chocolate.webp" alt="" width="300" height="240">Chocolate</button>
+      <button type="button" data-scheme="slate" aria-pressed="false"><img loading="lazy" data-card="slate" src="pictures/new/cards/slate.webp" alt="" width="300" height="240">Slate</button>
+      <button type="button" data-scheme="olive" aria-pressed="false"><img loading="lazy" data-card="olive" src="pictures/new/cards/olive.webp" alt="" width="300" height="240">Olive</button>
     </section>
 
     <section class="tray slab mixer" id="mixer" aria-label="Your own colours" hidden>
